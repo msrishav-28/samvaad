@@ -30,9 +30,19 @@ const contextSchema = z.object({
     "group_discussion",
     "presentation",
   ]),
+  rubricVersion: z.string().optional(),
+  interviewTrack: z.enum(["job", "general"]).nullable().optional(),
   topic: z.string().min(1).max(240),
+  topicBrief: z.unknown().optional(),
+  documentSummary: z.unknown().optional(),
+  sessionContext: z.record(z.string(), z.unknown()).optional(),
   difficulty: z.enum(["gentle", "standard", "intense"]),
-  durationSeconds: z.union([z.literal(180), z.literal(300)]),
+  durationSeconds: z
+    .number()
+    .int()
+    .min(120)
+    .max(900)
+    .refine((v) => v % 60 === 0),
   startedAt: z.iso.datetime({ offset: true }),
   deadline: z.iso.datetime({ offset: true }),
 });
@@ -58,13 +68,75 @@ export type GatewayFailure =
   | "FINALIZATION_FAILED"
   | "SHUTDOWN";
 
-// Hosted WebSockets can deliver a delayed group of microphone frames together.
-// Tolerate a bounded network interruption without dropping or accelerating evidence.
 const maxQueuedFrames = 512;
 const inputDrainTimeoutMs = 18000;
 const maxInputGapMs = 15000;
-// Stop before the database's 45-second stale-run fence, including RPC latency.
 const maxUnconfirmedLivenessMs = 30000;
+
+function cleanTtsText(value: string) {
+  return value.replace(/[<>]/g, "").replace(/\s+/g, " ").trim();
+}
+
+function buildOpening(ctx: GatewayContext): { actor: Actor; text: string } {
+  const sessionCtx = (ctx.sessionContext ?? {}) as Record<string, unknown>;
+  const safeTopic = cleanTtsText(ctx.topic);
+  if (ctx.mode === "presentation") {
+    const deliverySec = Math.floor((ctx.durationSeconds * 2) / 3);
+    const audience =
+      typeof sessionCtx.audience === "string" &&
+      cleanTtsText(sessionCtx.audience)
+        ? ` for ${cleanTtsText(sessionCtx.audience)}`
+        : "";
+    return {
+      actor: "audience",
+      text: `Welcome. You have ${deliverySec} seconds to present${audience} on ${safeTopic}. I will listen silently during your delivery, then open Q&A.`,
+    };
+  }
+  if (ctx.mode === "group_discussion") {
+    return {
+      actor: "moderator",
+      text: `Welcome. I am the AI moderator alongside three AI peers. Today's topic is: ${safeTopic}. Please share your opening view.`,
+    };
+  }
+  if (ctx.mode === "interview") {
+    const role =
+      typeof sessionCtx.targetRole === "string" &&
+      cleanTtsText(sessionCtx.targetRole)
+        ? ` for ${cleanTtsText(sessionCtx.targetRole)}`
+        : "";
+    const purpose =
+      typeof sessionCtx.interviewPurpose === "string" &&
+      cleanTtsText(sessionCtx.interviewPurpose)
+        ? ` focused on ${cleanTtsText(sessionCtx.interviewPurpose)}`
+        : "";
+    if (ctx.interviewTrack === "job") {
+      return {
+        actor: "interviewer",
+        text: `Welcome to your 1-on-1 job interview${role}. Please briefly introduce yourself and walk me through the most relevant project or experience you want to highlight.`,
+      };
+    }
+    return {
+      actor: "interviewer",
+      text: `Welcome to your 1-on-1 interview${purpose}. Please start by telling me your background and what motivates your preparation today.`,
+    };
+  }
+  if (ctx.mode === "viva") {
+    return {
+      actor: "examiner",
+      text: `Welcome to your 1-on-1 oral viva on ${safeTopic}. Please explain the core principle or thesis in your own words before we move into deeper questions.`,
+    };
+  }
+  const stance =
+    sessionCtx.stance === "for"
+      ? "You are arguing in favour."
+      : sessionCtx.stance === "against"
+        ? "You are arguing against."
+        : "";
+  return {
+    actor: "opponent",
+    text: `Welcome to your debate round on ${safeTopic}. ${stance} Please present your opening position clearly.`,
+  };
+}
 
 /** One connection owns one non-resumable execution. No audio is persisted. */
 export class SpeechConnection {
@@ -88,6 +160,7 @@ export class SpeechConnection {
   private generation = 0;
   private controller: AbortController | null = null;
   private nextPromptAt = Infinity;
+  private phaseNotified = false;
   private aiTurns = 0;
   private aiBytes = 0;
   private totalFrames = 0;
@@ -122,7 +195,6 @@ export class SpeechConnection {
           if (this.frames.length >= maxQueuedFrames)
             throw new Error("INPUT_BACKPRESSURE");
           const frame = Buffer.from(raw as Buffer);
-          // Reject uploads accelerated beyond microphone time, including repeated bursts.
           if (
             ++this.totalFrames * 32 >
             performance.now() - this.startedMono + 1000
@@ -135,7 +207,6 @@ export class SpeechConnection {
         const control = clientControlSchema.parse(JSON.parse(raw.toString()));
         if (control.type === "authenticate") {
           if (this.authenticated || this.context) throw new Error();
-          // Mark before awaiting the database, preventing parallel grant consumption.
           this.authenticated = true;
           clearTimeout(this.authTimer);
           this.authTimer = setTimeout(
@@ -180,8 +251,6 @@ export class SpeechConnection {
       })
       .then((result) => {
         if (action === "student" || action === "heartbeat")
-          // An exact replay may acknowledge an earlier commit. Use its conservative
-          // request time, and never move liveness backwards on out-of-order replies.
           this.lastConfirmedLiveness = Math.max(
             this.lastConfirmedLiveness,
             requestedAt,
@@ -205,13 +274,14 @@ export class SpeechConnection {
     this.recognition = new GnaniRecognition(this.key, {
       onSpeechStart: (id) => {
         this.activeUtterances.add(id);
+        this.lastFinal = null;
         this.controller?.abort();
         ++this.generation;
         try {
           this.send({ type: "clear", generation: this.generation });
           this.send({ type: "state", state: "listening", actor: "student" });
         } catch {
-          void this.fail();
+          void this.fail("DISCONNECTED");
         }
       },
       onFinal: (segment) => {
@@ -227,13 +297,14 @@ export class SpeechConnection {
               utteranceId: final.utterance_id,
               text: final.text,
             });
-            if (final.text.trim()) {
+            const trimmed = final.text.trim();
+            if (trimmed) {
               this.turns.push({ actor: "student", text: final.text });
               this.lastFinal = performance.now();
-              this.nextPromptAt = Math.max(
-                this.nextPromptAt === Infinity ? 0 : this.nextPromptAt,
-                this.lastFinal + 1800,
-              );
+              const completeSentence =
+                /[.?!]$/.test(trimmed) && trimmed.length >= 20;
+              this.nextPromptAt =
+                this.lastFinal + (completeSentence ? 950 : 1650);
             }
             this.pending.delete(++this.persistedIndex);
           }
@@ -257,6 +328,10 @@ export class SpeechConnection {
           p_request: this.recognition.requestIdentity,
         }),
       );
+    if (this.ended || this.ending) {
+      this.recognition.close();
+      return;
+    }
     this.context = { ...this.context, ...clock };
     this.startedMono = performance.now();
     this.lastConfirmedLiveness = this.startedMono;
@@ -307,6 +382,23 @@ export class SpeechConnection {
         return;
       }
       if (
+        this.context?.mode === "presentation" &&
+        !this.phaseNotified &&
+        now >= this.startedMono + (this.context.durationSeconds * 1000 * 2) / 3
+      ) {
+        this.phaseNotified = true;
+        try {
+          this.send({
+            type: "phase",
+            phase: "qa",
+            message:
+              "Delivery phase complete. Questions from the audience are now open.",
+          });
+        } catch {
+          /* Best effort UI cue; response gate checks elapsed time directly. */
+        }
+      }
+      if (
         now >= this.nextPromptAt &&
         !this.busy &&
         !this.activeUtterances.size &&
@@ -319,8 +411,6 @@ export class SpeechConnection {
     this.heartbeat = setInterval(() => {
       if (this.ending || this.ended || this.heartbeatPending) return;
       this.heartbeatPending = true;
-      // A transient metadata write must not poison the immutable-evidence queue.
-      // Confirmed student writes also refresh liveness; the scheduler still fences outages.
       void this.event("heartbeat")
         .catch((error: unknown) => {
           if (this.ending || this.ended) return;
@@ -332,16 +422,8 @@ export class SpeechConnection {
         });
     }, 10000);
     this.nextPromptAt = performance.now() + 25000;
-    const opening =
-      this.context.mode === "presentation"
-        ? `Welcome. You have ${Math.floor((this.context.durationSeconds * 2) / 3)} seconds to present on ${this.context.topic}. I will listen without interrupting, then ask questions.`
-        : this.context.mode === "group_discussion"
-          ? `Welcome. I am the AI moderator. Two AI peers will contribute different views. Our topic is: ${this.context.topic}. Please share your opening view.`
-          : `Welcome to your ${this.context.mode} practice. Our topic is: ${this.context.topic}. Please start with your opening explanation.`;
-    this.responseJob = this.speak(
-      this.context.mode === "group_discussion" ? "moderator" : "coach",
-      opening,
-    )
+    const opening = buildOpening(this.context);
+    this.responseJob = this.speak(opening.actor, opening.text)
       .catch((error) =>
         this.fail(
           error instanceof Error && error.message === "GATEWAY_STORAGE_FAILED"
@@ -360,16 +442,22 @@ export class SpeechConnection {
     if (
       context.mode === "presentation" &&
       now < this.startedMono + (context.durationSeconds * 1000 * 2) / 3
-    )
+    ) {
+      this.nextPromptAt =
+        this.startedMono + (context.durationSeconds * 1000 * 2) / 3;
       return;
+    }
+    const maxAiTurns = Math.max(
+      17,
+      Math.ceil(context.durationSeconds / 15) - 1,
+    );
     if (
-      this.aiTurns >= 17 ||
+      this.aiTurns >= maxAiTurns ||
       this.aiBytes >= context.durationSeconds * 32000 * 0.35
     ) {
       this.nextPromptAt = Infinity;
       return;
     }
-    // Never pepper silence with questions: after a prompt, wait for a new student final.
     if (this.lastFinal === null && this.aiTurns > 0) {
       this.nextPromptAt = Infinity;
       return;
@@ -378,7 +466,8 @@ export class SpeechConnection {
     const controller = new AbortController();
     this.controller = controller;
     const generation = ++this.generation;
-    const actor = nextActor(context.mode, this.aiTurns);
+    const closing = this.deadlineMono - now < 35000;
+    const actor = nextActor(context.mode, this.aiTurns, closing);
     try {
       this.send({ type: "state", state: "thinking", actor });
       const text = await conversationReply(
@@ -386,11 +475,10 @@ export class SpeechConnection {
           ...context,
           actor,
           turns: this.turns,
-          closing: this.deadlineMono - now < 35000,
+          closing,
         },
         controller.signal,
         (code) => {
-          // Fixed categories only: never log provider bodies or conversation text.
           console.warn(JSON.stringify({ event: "dialogue_rejected", code }));
         },
       );
@@ -454,7 +542,6 @@ export class SpeechConnection {
       await this.event("delivery", { id: turn.id, state: "sent" });
       this.turns.push({ actor, text });
     } catch (error) {
-      // A timed-out sent update may have committed. Never overwrite it as interrupted.
       if (deliveryPending) throw new Error("GATEWAY_STORAGE_FAILED");
       const transportCode = error instanceof Error ? error.message : "";
       if (
@@ -470,7 +557,11 @@ export class SpeechConnection {
           }),
         );
       }
-      await this.event("delivery", { id: turn.id, state: "interrupted" });
+      try {
+        await this.event("delivery", { id: turn.id, state: "interrupted" });
+      } catch {
+        throw new Error("GATEWAY_STORAGE_FAILED");
+      }
       if (!controller.signal.aborted && !this.ending && !this.ended)
         throw new Error("VOICE_FAILED");
     } finally {
@@ -478,7 +569,13 @@ export class SpeechConnection {
       ++this.aiTurns;
       this.busy = false;
       if (!this.ending && !this.ended) {
-        this.nextPromptAt = performance.now() + (sent ? bytes / 32 : 0) + 20000;
+        if (
+          this.lastFinal === null &&
+          !controller.signal.aborted &&
+          generation === this.generation
+        )
+          this.nextPromptAt =
+            performance.now() + (sent ? bytes / 32 : 0) + 20000;
         this.send({ type: "state", state: "listening", actor: "student" });
       }
     }
@@ -496,7 +593,6 @@ export class SpeechConnection {
       if (this.heartbeat) clearInterval(this.heartbeat);
       await this.event("drain");
       await this.responseJob?.catch(() => {});
-      // Continue exact frame pacing while queued microphone data and a silence tail drain.
       const waiting = performance.now();
       while (
         this.frames.length &&
@@ -511,7 +607,11 @@ export class SpeechConnection {
       if (this.pending.size || this.persistedIndex !== final.length)
         throw new Error("EVIDENCE_GAP");
       await this.event("complete", { segments: final.length, reason });
-      this.send({ type: "ended", reason });
+      try {
+        this.send({ type: "ended", reason });
+      } catch {
+        /* Socket already closing after evidence commit succeeds cleanly. */
+      }
       this.ended = true;
       this.cleanup();
       this.socket.close(1000);
@@ -523,7 +623,6 @@ export class SpeechConnection {
     if (this.ended) return;
     this.ended = true;
     if (Number.isFinite(this.startedMono)) {
-      // Transport counters only: no session identity, audio or transcript content.
       console.warn(
         JSON.stringify({
           event: "speech_transport_stopped",

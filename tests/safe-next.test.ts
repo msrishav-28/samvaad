@@ -15,9 +15,11 @@ describe("safeNext", () => {
     expect(safeNext("https://evil.example")).toBe("/");
   });
 
-  it("rejects backslashes and line breaks", () => {
+  it("rejects backslashes, tabs, and control characters", () => {
     expect(safeNext("/sessions\\123")).toBe("/");
     expect(safeNext("/sessions\n123")).toBe("/");
     expect(safeNext("/sessions\r123")).toBe("/");
+    expect(safeNext("/\t/evil.example")).toBe("/");
+    expect(safeNext("/\u0000/evil.example")).toBe("/");
   });
 });

@@ -1,10 +1,20 @@
 import { z } from "zod";
 import {
+  argumentPolishSchema,
   difficultySchema,
-  sessionStatusSchema,
+  durationSecondsSchema,
+  observerNotesSchema,
   scorecardModelSchema,
+  sessionContextSchema,
+  sessionStatusSchema,
+  topicBriefSchema,
   validateScorecard,
 } from "@/lib/domain/samvaad";
+import {
+  interviewTrackSchema,
+  rubricVersionSchema,
+  type RubricVersion,
+} from "@/lib/domain/practice-mode";
 
 export const topicSchema = z.object({
   id: z.uuid(),
@@ -12,17 +22,27 @@ export const topicSchema = z.object({
   category: z.string(),
   description: z.string(),
 });
+export const customTopicSchema = topicSchema.extend({
+  isCustom: z.boolean(),
+  status: z.enum(["queued", "researching", "ready", "failed"]),
+  researchBrief: topicBriefSchema.nullable(),
+  researchError: z.string().nullable(),
+});
 export const topicsSchema = z.object({ topics: z.array(topicSchema).max(5) });
 export type Topic = z.infer<typeof topicSchema>;
+
 export const summarySchema = z.object({
   mode: z
     .enum(["interview", "viva", "debate", "group_discussion", "presentation"])
     .optional(),
   rubricVersion: z.string().min(1).optional(),
+  interviewTrack: interviewTrackSchema.nullable().optional(),
+  documentId: z.uuid().nullable().optional(),
+  sessionContext: sessionContextSchema.optional(),
   id: z.uuid(),
   topic: topicSchema,
   difficulty: difficultySchema,
-  durationSeconds: z.union([z.literal(180), z.literal(300)]),
+  durationSeconds: durationSecondsSchema,
   status: sessionStatusSchema,
   createdAt: z.iso.datetime({ offset: true }),
   startedAt: z.iso.datetime({ offset: true }).nullable(),
@@ -30,6 +50,7 @@ export const summarySchema = z.object({
   overallScore: z.number().int().min(0).max(100).nullable(),
 });
 export type SessionSummary = z.infer<typeof summarySchema>;
+
 export const sessionSchema = summarySchema
   .extend({
     transcript: z
@@ -42,7 +63,18 @@ export const sessionSchema = summarySchema
               speaker: z.enum(["assistant", "user"]),
               text: z.string(),
               actor: z
-                .enum(["student", "coach", "moderator", "peer_a", "peer_b"])
+                .enum([
+                  "student",
+                  "coach",
+                  "moderator",
+                  "peer_a",
+                  "peer_b",
+                  "peer_c",
+                  "interviewer",
+                  "examiner",
+                  "opponent",
+                  "audience",
+                ])
                 .optional(),
               delivery: z.enum(["provider-final", "sent"]).optional(),
             })
@@ -64,6 +96,8 @@ export const sessionSchema = summarySchema
       })
       .nullable(),
     scorecard: scorecardModelSchema.nullable(),
+    argumentPolishes: z.array(argumentPolishSchema).nullable().optional(),
+    observerNotes: observerNotesSchema.nullable().optional(),
     error: z
       .object({ code: z.string(), message: z.string(), retryable: z.boolean() })
       .nullable(),
@@ -82,9 +116,16 @@ export const sessionSchema = summarySchema
     if (session.scorecard) {
       try {
         if (!session.transcript) throw new Error();
+        const rubricParsed = session.rubricVersion
+          ? rubricVersionSchema.safeParse(session.rubricVersion)
+          : null;
+        const rubric: RubricVersion | undefined = rubricParsed?.success
+          ? rubricParsed.data
+          : undefined;
         const validated = validateScorecard(
           session.scorecard,
           session.transcript,
+          rubric,
         );
         if (
           validated.overallScore !== session.scorecard.overallScore ||
@@ -101,6 +142,7 @@ export const sessionSchema = summarySchema
   });
 export const sessionResponseSchema = z.object({ session: sessionSchema });
 export type ProductSession = z.infer<typeof sessionSchema>;
+
 export const historySchema = z.object({
   sessions: z.array(summarySchema),
   nextCursor: z.string().nullable(),

@@ -6,7 +6,11 @@ try {
   if (existsSync(".env.local")) process.loadEnvFile(".env.local");
   const report = speechConfiguration(process.env);
   const limits = [
-    ["MAX_SESSION_DURATION_SECONDS", 300, (n) => [180, 300].includes(n)],
+    [
+      "MAX_SESSION_DURATION_SECONDS",
+      900,
+      (n) => Number.isInteger(n) && n >= 120 && n <= 900 && n % 60 === 0,
+    ],
     [
       "MAX_DAILY_SESSIONS_PER_USER",
       10,

@@ -41,9 +41,11 @@ const messages: Record<string, string> = {
   SESSION_NOT_ACTIVE:
     "This practice session is not in a state that allows this action.",
   SESSION_NOT_READY: "The call is not ready yet. Try again in a moment.",
-  MICROPHONE_DENIED:
-    "Microphone access was denied. Allow it in your browser and retry.",
   GNANI_ERROR: "The voice service could not complete this request. Try again.",
+  DOCUMENT_EMPTY:
+    "We could not read enough text from this document. Please upload a text-based PDF or .txt file.",
+  DOCUMENT_STORAGE_MISSING:
+    "The uploaded document could not be loaded. Please re-upload and try again.",
   RATE_LIMITED:
     "Your daily practice allowance is used. It resets at midnight UTC.",
   INTERNAL_ERROR: "The operation could not complete. Try again.",

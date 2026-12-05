@@ -529,3 +529,67 @@ it("does not move confirmed student liveness backwards on a late heartbeat reply
     clearInterval(microphone);
   }
 });
+
+it("does not stall the next AI reply for 20+ seconds after a student barges in", async () => {
+  mocks.synth.mockImplementation(
+    async (_key, _text, _voice, signal, onAudio) => {
+      onAudio(Buffer.alloc(32000 * 10)); // 10 seconds of audio sent before barge-in
+      await new Promise<void>((resolve) => {
+        signal.addEventListener("abort", () => resolve(), { once: true });
+      });
+    },
+  );
+  const recognition = await open();
+  await flush();
+  recognition.handlers.onSpeechStart("u-barge");
+  await flush();
+  mocks.reply.mockClear();
+  const microphone = setInterval(
+    () => socket.emit("message", Buffer.alloc(1024), true),
+    32,
+  );
+  try {
+    recognition.handlers.onFinal({
+      type: "transcript",
+      is_final: true,
+      segment_id: "request-seg-1",
+      segment_index: 1,
+      utterance_id: "u-barge",
+      text: "Here is my interruption point.",
+    });
+    await flush();
+    await vi.advanceTimersByTimeAsync(2100);
+    expect(mocks.reply).toHaveBeenCalledOnce();
+  } finally {
+    clearInterval(microphone);
+  }
+});
+
+it("does not leak timers or write an opening turn if the socket closes during start_speech", async () => {
+  const original = rpc.getMockImplementation()!;
+  let releaseStart!: () => void;
+  rpc.mockImplementation(async (name, args) => {
+    if (name === "start_speech") {
+      await new Promise<void>((resolve) => {
+        releaseStart = resolve;
+      });
+    }
+    return original(name, args);
+  });
+  socket.control({
+    type: "authenticate",
+    grant: "a".repeat(43),
+    protocol: "samvaad-speech-v1",
+  });
+  await flush();
+  socket.close();
+  await flush();
+  releaseStart();
+  await flush();
+  expect(rpc.mock.calls.some(([, args]) => args.p_action === "assistant")).toBe(
+    false,
+  );
+  expect(rpc.mock.calls.some(([, args]) => args.p_action === "heartbeat")).toBe(
+    false,
+  );
+});

@@ -3,17 +3,28 @@ import { PGlite } from "@electric-sql/pglite";
 import {
   SCORE_DIMENSIONS,
   calculateOverallScore,
-  parseTranscript,
   validateScorecard,
+  type Transcript,
 } from "../src/lib/domain/samvaad";
 
-const raw = [
-  "assistant: What stops AI tools from becoming dependence?",
-  "user: I believe AI tools help students learn faster",
-  "when teachers require them to explain their process and defend their choices in class.",
-].join("\n");
-const transcript = parseTranscript(raw);
 const quote = "AI tools help students learn faster";
+const transcript: Transcript = {
+  raw: [
+    "assistant: What stops AI tools from becoming dependence?",
+    `user: I believe ${quote}\nwhen teachers require them to explain their process and defend their choices in class.`,
+  ].join("\n"),
+  parsed: true,
+  turns: [
+    {
+      speaker: "assistant",
+      text: "What stops AI tools from becoming dependence?",
+    },
+    {
+      speaker: "user",
+      text: `I believe ${quote}\nwhen teachers require them to explain their process and defend their choices in class.`,
+    },
+  ],
+};
 
 function dimensions(scores = [4, 3, 4, 3, 4, 3, 4, 3]) {
   return SCORE_DIMENSIONS.map((dimension, index) => ({
@@ -197,10 +208,14 @@ describe("scorecard validation", () => {
 
   it("refuses to score an unready transcript", () => {
     expect(() =>
-      validateScorecard(
-        scorecard(),
-        parseTranscript("assistant: Welcome.\nuser: Too short."),
-      ),
+      validateScorecard(scorecard(), {
+        raw: "assistant: Welcome.\nuser: Too short.",
+        parsed: true,
+        turns: [
+          { speaker: "assistant", text: "Welcome." },
+          { speaker: "user", text: "Too short." },
+        ],
+      }),
     ).toThrow("TRANSCRIPT_NOT_SCORABLE");
     expect(() =>
       validateScorecard(scorecard(), { raw: "", turns: [], parsed: false }),

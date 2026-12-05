@@ -8,9 +8,14 @@ import { scoreTranscript } from "./scoring";
 import { AppError } from "./http";
 import { transcriptReady, type Transcript } from "../domain/samvaad";
 import { sessionSchema } from "../product-contracts";
-import { practiceModeSchema } from "../domain/practice-mode";
+import {
+  interviewTrackSchema,
+  practiceModeSchema,
+  rubricVersion,
+} from "../domain/practice-mode";
 import { SPEECH_PROTOCOL, speechGrantSchema } from "../voice/protocol";
 import { gatewayReady } from "./gateway-readiness";
+import { raiseSystemAlert, recordSystemEvent } from "./observability";
 
 export async function operation(name: string, args: Record<string, unknown>) {
   const { data, error } = await admin().schema("samvaad").rpc(name, args);
@@ -21,7 +26,6 @@ export async function operation(name: string, args: Record<string, unknown>) {
 export async function openVoice(owner: string, id: string) {
   const session = sessionSchema.parse(await ownedSession(owner, id));
   const config = voiceConfig(session.durationSeconds, session.mode);
-  // Check scoring configuration before reserving a paid call.
   reasoningConfig();
   if (
     process.env.VOICE_GATEWAY_WARMUP_ENABLED === "true" &&
@@ -60,16 +64,24 @@ const workSchema = z.object({
   transcript: sessionSchema.shape.transcript,
   scoreAttempts: z.number().int().min(0).max(2),
   mode: practiceModeSchema,
+  rubricVersion: z.string().min(1).optional(),
+  interviewTrack: interviewTrackSchema.nullable().optional(),
+  difficulty: z.string().optional(),
+  durationSeconds: z.number().int().optional(),
+  terminalReason: z.string().nullable().optional(),
   topic: z.string().min(1).max(240),
+  topicBrief: z.unknown().optional(),
+  documentSummary: z.unknown().optional(),
+  sessionContext: z.unknown().optional(),
 });
 
-export async function processSession(id: string) {
+export async function processSession(id: string): Promise<boolean> {
   const token = randomUUID();
   const claimed = await operation("claim_speech_work", {
     p_session: id,
     p_token: token,
   });
-  if (!claimed) return;
+  if (!claimed) return true;
   const work = workSchema.parse(claimed);
   const advance = async (action: string, data: unknown = {}) =>
     operation("advance_work", {
@@ -82,51 +94,103 @@ export async function processSession(id: string) {
     const transcript: Transcript | null = work.transcript;
     if (!transcript || !transcriptReady(transcript)) {
       await advance("fail", { code: "TRANSCRIPT_UNAVAILABLE" });
-      return;
+      return false;
     }
     reasoningConfig();
-    // Attempts are persisted before the external request, including timeouts/crashes.
-    // A reclaimed lease therefore cannot accidentally create an unlimited retry loop.
+    const scoringStarted = performance.now();
     for (let attempt = work.scoreAttempts; attempt < 2; attempt++) {
-      if ((await advance("score_attempt")) !== true) return;
+      if ((await advance("score_attempt")) !== true) return false;
       let score;
       try {
-        score = await scoreTranscript(transcript, work.mode, work.topic);
-      } catch {
+        score = await scoreTranscript({
+          transcript,
+          mode: work.mode,
+          rubricVersion: work.rubricVersion,
+          interviewTrack: work.interviewTrack,
+          difficulty: work.difficulty,
+          durationSeconds: work.durationSeconds,
+          terminalReason: work.terminalReason,
+          topic: work.topic,
+          topicBrief: work.topicBrief,
+          documentSummary: work.documentSummary,
+          sessionContext: work.sessionContext,
+        });
+      } catch (scoringError) {
+        const errMessage =
+          scoringError instanceof Error
+            ? scoringError.message
+            : "SCORING_FAILED";
         if (attempt === 1) {
           await advance("fail", { code: "SCORING_FAILED" });
-          return;
+          await recordSystemEvent({
+            source: "worker",
+            level: "error",
+            event: "session_scoring_failed",
+            code: "SCORING_FAILED",
+            correlationId: id,
+            durationMs: Math.round(performance.now() - scoringStarted),
+            meta: { mode: work.mode, error: errMessage.slice(0, 100) },
+          });
+          await raiseSystemAlert({
+            alertKey: "session_scoring_failed",
+            severity: "warning",
+            message: `Session scoring failed after retry (${work.mode}).`,
+          });
+          return false;
         }
+        await recordSystemEvent({
+          source: "worker",
+          level: "warn",
+          event: "session_scoring_retry",
+          code: "SCORING_RETRY",
+          correlationId: id,
+          meta: { mode: work.mode, attempt },
+        });
         continue;
       }
       await advance("complete", score);
-      return;
+      await recordSystemEvent({
+        source: "worker",
+        level: "info",
+        event: "session_scored",
+        code: work.mode,
+        correlationId: id,
+        durationMs: Math.round(performance.now() - scoringStarted),
+        meta: {
+          overallScore: score.overallScore,
+          rubricVersion:
+            work.rubricVersion ?? rubricVersion(work.mode, work.interviewTrack),
+        },
+      });
+      return true;
     }
     await advance("fail", { code: "SCORING_FAILED" });
+    return false;
   } catch (error) {
-    if (error instanceof AppError && error.code === "EXECUTION_MISMATCH") {
-      await advance("fail", { code: "EXECUTION_MISMATCH" });
-    } else {
-      // Retryable work remains durable and gets a new lease on a later tick.
-      await advance("retry");
-      console.warn(
-        JSON.stringify({
-          event: "session_processing_deferred",
-          code: error instanceof AppError ? error.code : "INTERNAL_ERROR",
-        }),
-      );
-    }
+    await advance("retry");
+    const code =
+      error instanceof AppError
+        ? error.code
+        : error instanceof Error && error.message === "CONFIGURATION"
+          ? "CONFIGURATION"
+          : "INTERNAL_ERROR";
+    console.warn(
+      JSON.stringify({ event: "session_processing_deferred", code }),
+    );
+    return false;
   }
 }
 
 export async function recoverDueSessions() {
   const db = admin().schema("samvaad");
+  const now = new Date().toISOString();
   const expiry = await db
     .from("sessions")
     .update({
       status: "expired",
       error_code: "SESSION_EXPIRED",
       error_message: "This round expired before it started.",
+      updated_at: now,
     })
     .eq("status", "created")
     .lt("created_at", new Date(Date.now() - 1800000).toISOString());
@@ -134,14 +198,28 @@ export async function recoverDueSessions() {
   const { data, error } = await db
     .from("sessions")
     .select("id")
-    .in("status", ["awaiting_voice", "in_progress", "processing"])
-    .lte("next_poll_at", new Date().toISOString())
-    .or(`work_until.is.null,work_until.lt.${new Date().toISOString()}`)
-    .order("next_poll_at")
+    .in("status", ["processing", "awaiting_voice", "in_progress"])
+    .lte("next_poll_at", now)
+    .or(`work_until.is.null,work_until.lt.${now}`)
+    .order("status", { ascending: false })
+    .order("next_poll_at", { ascending: true })
     .limit(2);
   databaseError(error);
-  // Two bounded jobs fit within a 120-second server route; each lease fences stale workers.
-  for (const row of z.array(z.object({ id: z.uuid() })).parse(data))
-    await processSession(row.id);
-  return { checked: data?.length ?? 0 };
+  const rows = z.array(z.object({ id: z.uuid() })).parse(data);
+  for (const row of rows) {
+    try {
+      await processSession(row.id);
+    } catch (sessionError) {
+      const code =
+        sessionError instanceof AppError ? sessionError.code : "INTERNAL_ERROR";
+      await recordSystemEvent({
+        source: "worker",
+        level: "warn",
+        event: "session_recovery_failed",
+        code,
+        correlationId: row.id,
+      });
+    }
+  }
+  return { checked: rows.length };
 }

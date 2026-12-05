@@ -14,7 +14,7 @@ The [gateway Dockerfile](../Dockerfile.gateway) builds with Node 24, installs ru
 
 1. Identify the exact source revision and target environment. Review outstanding [acceptance items](validation.md).
 2. Run `npm ci`, `npm run check`, `npm run gateway:build`, and `npm run build` in a clean checkout.
-3. Have an authorized operator compare target database history with the [seven SQL files](database.md#sql-sequence), back up the database, and apply only reviewed pending definitions.
+3. Have an authorized operator compare target database history with the [SQL sequence](database.md#sql-sequence), back up the database, and apply only reviewed pending definitions.
 4. Configure the gateway's private environment, matching `APP_ORIGIN` and the selected reasoning provider to the web process. Use `SPEECH_GATEWAY_HOST=0.0.0.0` for the container; omit `SPEECH_GATEWAY_PORT` when the host supplies `PORT`.
 5. Deploy the gateway behind TLS and verify `/health`. The public endpoint must be `wss://` with the exact `/speech` path.
 6. Configure and deploy the web application with that gateway URL. Keep preview disabled and voice disabled until the intended test scope is ready. Public Supabase settings must be present at web build time.
@@ -59,9 +59,9 @@ For diagnosis, record a sanitized UTC time window, visible error, browser/device
 
 Reading an owned active session and requesting completion can schedule server processing. The feedback page polls every four seconds until terminal status, with bounded read retries. Browser polling does not restart voice or create new provider identities.
 
-`GET /api/internal/reconcile` requires the bearer recovery secret. Use the approved scheduler/secret store; never place the secret in a URL. The endpoint expires unstarted rounds older than 30 minutes and checks at most two due nonterminal sessions. SQL rejects stale leases, expired grants, and incomplete voice streams. Scoring has two persisted attempts at most.
+`GET /api/internal/reconcile` requires the bearer recovery secret. Use the approved scheduler/secret store; never place the secret in a URL. The endpoint expires unstarted rounds older than 30 minutes, triggers gateway warmup pings, checks due nonterminal sessions, and drains pending background jobs (`document_extract`, `topic_research`, `session_review`). `GET /api/internal/diagnostics` exposes live DB latency, gateway reachability, job counts, 1-hour error rates, and active `system_alerts` without external logging providers.
 
-[vercel.json](../vercel.json) schedules recovery daily at midnight UTC. If a browser closes and no status request arrives, recovery is not promised within minutes. An expired processing deadline may produce failure instead of a report. The two-record batch can also leave a backlog. A different schedule/worker is a separate reviewed operational change; no stronger recovery guarantee is implemented here.
+[vercel.json](../vercel.json) schedules daily Hobby reconciliation at midnight UTC, while [.github/workflows/reconcile.yml](../.github/workflows/reconcile.yml) provides a free 10-minute reconcile + Render Free warmup schedule when `APP_URL` and `CRON_SECRET` GitHub repository secrets are configured.
 
 ## Stop new usage and roll back
 

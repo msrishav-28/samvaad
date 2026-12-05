@@ -3,6 +3,7 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
 COPY gateway ./gateway
+COPY src/lib/domain/practice-mode.ts ./src/lib/domain/practice-mode.ts
 COPY src/lib/voice ./src/lib/voice
 COPY src/lib/reasoning-config.mjs ./src/lib/reasoning-config.mjs
 RUN npm run gateway:build

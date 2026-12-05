@@ -63,7 +63,6 @@ const store = {
         "CAPACITY_LIMIT",
       ]);
       const actions = new Set([
-        "ready",
         "student",
         "assistant",
         "delivery",
@@ -113,17 +112,28 @@ const sockets = new WebSocketServer({
   perMessageDeflate: false,
 });
 const connections = new Set<SpeechConnection>();
+let upgrading = 0;
 server.on("upgrade", (request, socket, head) => {
   // Authentication still requires the expiring single-use grant; Origin is additional protection.
   if (
     request.url !== "/speech" ||
     request.headers.origin !== process.env.APP_ORIGIN ||
-    sockets.clients.size >= 8
+    sockets.clients.size + upgrading >= 8
   ) {
     socket.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
     return;
   }
+  upgrading++;
+  let settled = false;
+  const doneUpgrading = () => {
+    if (settled) return;
+    settled = true;
+    upgrading--;
+  };
+  socket.once("error", doneUpgrading);
+  socket.once("close", doneUpgrading);
   sockets.handleUpgrade(request, socket, head, (ws) => {
+    doneUpgrading();
     // Keep both directions active through the host's WebSocket proxy while listening.
     const keepalive = setInterval(() => {
       if (ws.readyState === 1) ws.ping();

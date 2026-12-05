@@ -10,11 +10,11 @@ Students can prepare an answer and still struggle with the next question. Interv
 
 ## The solution
 
-Samvaad turns speaking preparation into a repeatable loop: **speak, respond, reflect and practise again.** Its current implementation offers five English practice formats, curated topics, three- or five-minute rounds, and Gentle, Standard or Intense pressure. Group discussion uses an AI moderator and two AI peers; other formats use one AI counterpart. Presentation practice protects delivery time before questions. Participants are disclosed as AI.
+Samvaad turns speaking preparation into a repeatable loop: **speak, respond, reflect and practise again.** The backend platform supports all five English formats (1-on-1 Interview with Job Resume/General tracks, 1-on-1 Viva with PDF study material, 1-on-1 Debate with researched topic briefs, 3-peer Group Discussion with a light moderator and silent reviewer, and Presentation with protected delivery + Q&A phase), curated and custom topics, `2..15` minute durations (`3`/`5` minute presets), and Gentle, Standard or Intense pressure. Participants are disclosed as AI.
 
 ## Feedback students can use
 
-After a successfully completed, verified conversation, students receive eight dimension scores with reasons, supporting quotes where available, strongest and weakest moments, and exactly three practice actions. The application checks quotes against the transcript and calculates the overall score. History supports review and comparison of compatible attempts. Feedback evaluates recognized words, not pronunciation, emotion or vocal confidence; it remains AI coaching, not an exam or hiring verdict.
+After a successfully completed, verified conversation, students receive mode-specific calibrated feedback (using `notApplicable` exclusion so unreached dimensions do not artificially depress scores) with reasons, supporting quotes where available, strongest and weakest moments, optional `argumentPolishes` and silent reviewer `observerNotes`, and three practice actions. The application checks quotes against the transcript and calculates the overall score server-side. History supports review and comparison of compatible attempts. Feedback evaluates recognized words, not pronunciation, emotion or vocal confidence; it remains AI coaching, not an exam or hiring verdict.
 
 ## Built today
 

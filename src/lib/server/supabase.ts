@@ -31,8 +31,15 @@ export function admin() {
     {
       auth: { persistSession: false, autoRefreshToken: false },
       global: {
-        fetch: (url, init) =>
-          fetch(url, { ...init, signal: AbortSignal.timeout(45000) }),
+        fetch: (url, init) => {
+          const timeout = AbortSignal.timeout(45000);
+          return fetch(url, {
+            ...init,
+            signal: init?.signal
+              ? AbortSignal.any([init.signal, timeout])
+              : timeout,
+          });
+        },
       },
     },
   );

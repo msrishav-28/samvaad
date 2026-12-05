@@ -72,12 +72,14 @@ describe("Samvaad configuration", () => {
 
   it("accepts only supported session durations", () => {
     setEnv({ MAX_SESSION_DURATION_SECONDS: undefined });
-    expect(maxSessionDuration()).toBe(300);
+    expect(maxSessionDuration()).toBe(900);
     setEnv({ MAX_SESSION_DURATION_SECONDS: "180" });
     expect(maxSessionDuration()).toBe(180);
+    setEnv({ MAX_SESSION_DURATION_SECONDS: "240" });
+    expect(maxSessionDuration()).toBe(240);
     setEnv({ MAX_SESSION_DURATION_SECONDS: "300" });
     expect(maxSessionDuration()).toBe(300);
-    for (const invalid of ["240", "0", "abc", "300.5"]) {
+    for (const invalid of ["60", "200", "960", "0", "abc", "300.5"]) {
       setEnv({ MAX_SESSION_DURATION_SECONDS: invalid });
       expect(() => maxSessionDuration(), invalid).toThrow("CONFIGURATION");
     }

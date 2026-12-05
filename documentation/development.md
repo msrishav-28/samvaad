@@ -4,7 +4,7 @@
 
 ## Prerequisites
 
-The package requires Node.js `>=24 <25`. Use npm and the committed `package-lock.json` with `npm ci`; the repository has no monorepo workspace or separate gateway package. Next.js 16.4.3 and React 19.3.1 are pinned in the manifest. TypeScript, Tailwind CSS, Zod, Supabase clients, and `ws` supply the other main application building blocks.
+The package requires Node.js `>=24 <25`. Use npm and the committed `package-lock.json` with `npm ci`; the repository has no monorepo workspace or separate gateway package. Next.js 16.5, React 19.3.1, TypeScript, Tailwind CSS, Zod, Supabase clients, `unpdf`, and `ws` supply the main application building blocks.
 
 Before changing framework behavior, read the relevant guide in the installed `node_modules/next/dist/docs/` tree. Verify commands against [package.json](../package.json) rather than assuming a different Next.js version's conventions.
 
@@ -18,7 +18,7 @@ Copy [.env.example](../.env.example) to `.env.local` only when that local file d
 
 Public pages do not require a functioning voice account. Protected practice needs Supabase configuration and the database definitions; live speech additionally needs the gateway, Gnani, reasoning, and an explicitly enabled runtime.
 
-For a new database, an authorized operator must apply all seven files in [supabase/migrations](../supabase/migrations/) in filename order, expose the `samvaad` schema through the Supabase Data API, and verify its permissions. There is no repository command that provisions a Supabase project or automatically applies these files. Existing databases require a comparison against recorded migration history; never rerun the full series blindly. See [Database](database.md).
+For a new database, an authorized operator must apply all nine files in [supabase/migrations](../supabase/migrations/) in filename order, expose the `samvaad` schema through the Supabase Data API, and verify its permissions. There is no repository command that provisions a Supabase project or automatically applies these files. Existing databases require a comparison against recorded migration history; never rerun the full series blindly. See [Database](database.md).
 
 Match Supabase's email-confirmation setting to `AUTH_EMAIL_VERIFICATION_REQUIRED`. The supplied value `false` requires automatic confirmation (`mailer_autoconfirm=true`) and disables application email recovery. Configure the application's origin and any authentication callback allowlist to match the intended web address. This guide does not authorize changes to a shared account or database.
 
@@ -76,7 +76,7 @@ UI components are under `src/components`; route wrappers are under `src/app`. Do
 
 `practice-contracts.ts` validates setup options, while `product-contracts.ts` validates session/history/report responses. Domain policy, gateway dialogue policy, UI descriptions, and SQL constraints are related but separate representations: inspect all affected representations before changing a practice rule. Existing inconsistencies are listed in [Validation](validation.md).
 
-There is no staff/admin site, payment subsystem, upload service, or separate email worker in this repository. Email-based verification/recovery is conditional Supabase functionality; it is not an independently hosted mail service here.
+There is no staff/admin site, payment subsystem, or separate SMTP email worker in this repository (PDF resume/viva uploads use private Supabase Storage + background extraction jobs via `/api/documents`). Email-based verification/recovery is conditional Supabase functionality; it is not an independently hosted mail service here.
 
 ## First configured round
 

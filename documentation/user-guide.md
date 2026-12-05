@@ -30,7 +30,7 @@ Open **Practice** and choose an available mode, topic, pressure, and duration. A
 | Standard | Direct follow-up questions and a fair challenge |
 | Intense  | Firmer challenges to your reasoning             |
 
-Group discussion uses an AI moderator and two AI peers. Other modes use one AI counterpart. A few setup and microphone-screen descriptions still describe an older group arrangement; the live room identifies the current participants.
+Group discussion uses a light AI moderator and three AI peers in the voice runtime. Other modes use one AI counterpart. Legacy setup and microphone screens will reflect these expanded peer counts and mode options in the upcoming frontend pass.
 
 Presentation protects the first two thirds of the round for delivery. Questions are allowed after that boundary. The timer includes the round's spoken opening.
 

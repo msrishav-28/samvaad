@@ -12,17 +12,18 @@ Start with the [user guide](user-guide.md). It explains account access, choosing
 
 ## For developers and operators
 
-| Document                           | Owns                                                                                |
-| ---------------------------------- | ----------------------------------------------------------------------------------- |
-| [Development](development.md)      | Prerequisites, local startup, source navigation, and commands                       |
-| [Configuration](configuration.md)  | Environment variables, defaults, and process-specific settings                      |
-| [Architecture](architecture.md)    | Components, trust boundaries, audio/evidence flow, and processing lifecycle         |
-| [API](api.md)                      | HTTP endpoints, validation, errors, and owned WebSocket messages                    |
-| [Database](database.md)            | Tables, ordered SQL changes, permissions, constraints, and historical compatibility |
-| [Operations](operations.md)        | Deployment procedure, safe diagnostics, recovery, and cost controls                 |
-| [Validation](validation.md)        | Automated checks, manual acceptance, and known implementation limits                |
-| [Contributing](../CONTRIBUTING.md) | Scope, review, testing, and documentation responsibilities                          |
-| [Security](../SECURITY.md)         | Security boundaries, private reporting, and data-handling precautions               |
+| Document                                  | Owns                                                                                |
+| ----------------------------------------- | ----------------------------------------------------------------------------------- |
+| [Development](development.md)             | Prerequisites, local startup, source navigation, and commands                       |
+| [Configuration](configuration.md)         | Environment variables, defaults, and process-specific settings                      |
+| [Architecture](architecture.md)           | Components, trust boundaries, audio/evidence flow, and processing lifecycle         |
+| [API](api.md)                             | HTTP endpoints, validation, errors, and owned WebSocket messages                    |
+| [Frontend Contract](frontend-contract.md) | Canonical contract for custom durations, PDFs, SSE streams, and `v2` rubrics        |
+| [Database](database.md)                   | Tables, ordered SQL changes, permissions, constraints, and historical compatibility |
+| [Operations](operations.md)               | Deployment procedure, safe diagnostics, recovery, and cost controls                 |
+| [Validation](validation.md)               | Automated checks, manual acceptance, and known implementation limits                |
+| [Contributing](../CONTRIBUTING.md)        | Scope, review, testing, and documentation responsibilities                          |
+| [Security](../SECURITY.md)                | Security boundaries, private reporting, and data-handling precautions               |
 
 For onboarding, read Development, Configuration, and Architecture. Read API and Database before changing session behavior. Read Operations and Validation before enabling or deploying voice practice.
 

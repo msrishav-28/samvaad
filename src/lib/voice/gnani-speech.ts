@@ -98,18 +98,19 @@ export class GnaniRecognition {
         if (this.expectedClose) return;
         try {
           const event = parseMessage(raw);
-          this.lastEvent = performance.now();
           if (event.type === "connected") {
             if (this.connected) throw new Error("STT_DUPLICATE_CONNECTION");
             const ready = connectedSchema.parse(event);
             this.requestId = ready.request_id;
             this.connected = true;
+            this.lastEvent = performance.now();
             clearTimeout(timer);
             resolve();
           } else if (!this.connected) throw new Error("STT_NOT_READY");
           else if (event.type === "speech_start") {
             const id = z.string().min(1).max(240).parse(event.utterance_id);
             this.pending.add(id);
+            this.lastEvent = performance.now();
             handlers.onSpeechStart(id);
           } else if (event.type === "transcript") {
             const segment = finalSegmentSchema.parse(event);
@@ -133,13 +134,18 @@ export class GnaniRecognition {
               throw new Error("STT_TRANSCRIPT_LIMIT");
             this.segments.set(segment.segment_index, segment);
             this.pending.delete(segment.utterance_id);
+            this.lastEvent = performance.now();
             handlers.onFinal(segment);
           } else if (event.type === "error")
             throw new Error("STT_PROVIDER_ERROR");
-        } catch {
+        } catch (error) {
           clearTimeout(timer);
-          this.fail("STT_EVENT_INVALID");
-          reject(new Error("STT_EVENT_INVALID"));
+          const code =
+            error instanceof Error && error.message.startsWith("STT_")
+              ? error.message
+              : "STT_EVENT_INVALID";
+          this.fail(code);
+          reject(new Error(code));
         }
       });
       this.socket.on("error", () => {
@@ -344,8 +350,12 @@ export async function synthesizeSpeech(
         const end = joined.length - (joined.length % 2);
         partialSample = joined.subarray(end);
         if (end) onAudio(joined.subarray(0, end));
-      } catch {
-        finish("TTS_EVENT_INVALID");
+      } catch (error) {
+        finish(
+          error instanceof Error && error.message === "VOICE_BACKPRESSURE"
+            ? "VOICE_BACKPRESSURE"
+            : "TTS_EVENT_INVALID",
+        );
       }
     });
     socket.on("error", () => finish("TTS_CONNECTION_FAILED"));

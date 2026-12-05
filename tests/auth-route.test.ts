@@ -2,9 +2,20 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 const reset = vi.hoisted(() => vi.fn());
 const signup = vi.hoisted(() => vi.fn());
+const signIn = vi.hoisted(() => vi.fn());
+const getUser = vi.hoisted(() => vi.fn());
+const updateUser = vi.hoisted(() => vi.fn());
+const signOut = vi.hoisted(() => vi.fn());
 vi.mock("../src/lib/server/supabase", () => ({
   authClient: async () => ({
-    auth: { resetPasswordForEmail: reset, signUp: signup },
+    auth: {
+      resetPasswordForEmail: reset,
+      signUp: signup,
+      signInWithPassword: signIn,
+      getUser,
+      updateUser,
+      signOut,
+    },
   }),
 }));
 import { POST } from "../src/app/api/auth/route";
@@ -84,4 +95,74 @@ describe("password reset delivery", () => {
         expect(JSON.parse(body)).toEqual({ message: "", next: "/practice" });
     },
   );
+
+  it("handles login, logout, password update auth check, origin rejection, and standard AUTH error envelope", async () => {
+    vi.stubEnv("APP_ORIGIN", "http://127.0.0.1:3000");
+
+    const foreign = await POST(
+      new Request("http://127.0.0.1:3000/api/auth", {
+        method: "POST",
+        headers: { origin: "https://attacker.example.test" },
+        body: JSON.stringify({ action: "logout" }),
+      }),
+    );
+    expect(foreign.status).toBe(403);
+
+    signIn.mockResolvedValue({ error: { message: "bad password" } });
+    const badLogin = await POST(
+      new Request("http://127.0.0.1:3000/api/auth", {
+        method: "POST",
+        headers: { origin: "http://127.0.0.1:3000" },
+        body: JSON.stringify({
+          action: "login",
+          email: "student@example.test",
+          password: "synthetic-password",
+        }),
+      }),
+    );
+    expect(badLogin.status).toBe(400);
+    expect(await badLogin.json()).toMatchObject({
+      error: { code: "AUTH", retryable: false },
+    });
+
+    getUser.mockResolvedValue({ data: { user: null } });
+    const unauthUpdate = await POST(
+      new Request("http://127.0.0.1:3000/api/auth", {
+        method: "POST",
+        headers: { origin: "http://127.0.0.1:3000" },
+        body: JSON.stringify({
+          action: "update",
+          password: "new-synthetic-password",
+        }),
+      }),
+    );
+    expect(unauthUpdate.status).toBe(401);
+
+    getUser.mockResolvedValue({ data: { user: { id: "user-1" } } });
+    updateUser.mockResolvedValue({ error: null });
+    const okUpdate = await POST(
+      new Request("http://127.0.0.1:3000/api/auth", {
+        method: "POST",
+        headers: { origin: "http://127.0.0.1:3000" },
+        body: JSON.stringify({
+          action: "update",
+          password: "new-synthetic-password",
+          next: "/account",
+        }),
+      }),
+    );
+    expect(okUpdate.status).toBe(200);
+    expect(await okUpdate.json()).toEqual({ message: "", next: "/account" });
+
+    signOut.mockResolvedValue({ error: null });
+    const okLogout = await POST(
+      new Request("http://127.0.0.1:3000/api/auth", {
+        method: "POST",
+        headers: { origin: "http://127.0.0.1:3000" },
+        body: JSON.stringify({ action: "logout", next: "/practice" }),
+      }),
+    );
+    expect(okLogout.status).toBe(200);
+    expect(await okLogout.json()).toEqual({ message: "", next: "/" });
+  });
 });

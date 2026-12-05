@@ -7,6 +7,11 @@ export const actorSchema = z.enum([
   "moderator",
   "peer_a",
   "peer_b",
+  "peer_c",
+  "interviewer",
+  "examiner",
+  "opponent",
+  "audience",
 ]);
 export type Actor = z.infer<typeof actorSchema>;
 export const actorLabels: Record<Actor, string> = {
@@ -15,6 +20,11 @@ export const actorLabels: Record<Actor, string> = {
   moderator: "AI moderator",
   peer_a: "AI peer A",
   peer_b: "AI peer B",
+  peer_c: "AI peer C",
+  interviewer: "AI interviewer",
+  examiner: "AI examiner",
+  opponent: "AI opponent",
+  audience: "AI audience",
 };
 export const clientControlSchema = z.discriminatedUnion("type", [
   z
@@ -33,12 +43,17 @@ export const serverControlSchema = z.discriminatedUnion("type", [
     runId: z.uuid(),
     deadline: z.iso.datetime({ offset: true }),
     sampleRate: z.literal(16000),
-    remainingMilliseconds: z.number().int().min(1).max(300000),
+    remainingMilliseconds: z.number().int().min(1).max(900000),
   }),
   z.object({
     type: z.literal("state"),
     state: z.enum(["listening", "thinking", "speaking"]),
     actor: actorSchema,
+  }),
+  z.object({
+    type: z.literal("phase"),
+    phase: z.enum(["delivery", "qa"]),
+    message: z.string().min(1).max(300),
   }),
   z.object({
     type: z.literal("clear"),

@@ -10,22 +10,36 @@ import {
   maxSessionDuration,
   dailySessionLimit,
 } from "./config";
-import { topics, databaseError } from "./sessions";
+import { topics, databaseError, listUserTopics } from "./sessions";
+import { listDocuments } from "./documents";
+import { warmGatewayNonBlocking } from "./jobs";
 import { admin } from "./supabase";
 import { rubricVersion } from "../domain/practice-mode";
 
 export async function practiceOptions(owner: string) {
   const configured = samvaadConfigured();
+  const maxSeconds = maxSessionDuration();
   const catalogue = await topics();
-  const quota = await admin()
-    .schema("samvaad")
-    .rpc("practice_quota", { p_user: owner, p_limit: dailySessionLimit() });
+  const [userTopics, userDocs, quota] = await Promise.all([
+    listUserTopics(owner),
+    listDocuments(owner),
+    admin()
+      .schema("samvaad")
+      .rpc("practice_quota", { p_user: owner, p_limit: dailySessionLimit() }),
+  ]);
   databaseError(quota.error);
-  return practiceOptionsSchema.parse({
+  const gateway = warmGatewayNonBlocking();
+
+  const parsed = practiceOptionsSchema.parse({
     contractVersion: 2,
+    gateway,
+    presetDurations: ([180, 300] as const).filter(
+      (duration) => duration <= maxSeconds && configured,
+    ),
+    durationRange: { min: 120, max: maxSeconds, step: 60 as const },
     modes: modeSchema.options.map((id) => {
       const durations = ([180, 300] as const).filter(
-        (duration) => duration <= maxSessionDuration() && configured,
+        (duration) => duration <= maxSeconds && configured,
       );
       const available =
         configured && catalogue.topics.length > 0 && durations.length > 0;
@@ -44,8 +58,27 @@ export async function practiceOptions(owner: string) {
         topics: catalogue.topics,
         durations,
         rubricVersion: rubricVersion(id),
+        supportsCustomTopic: true,
+        supportsDocument:
+          id === "interview"
+            ? ("resume" as const)
+            : id === "viva"
+              ? ("viva_material" as const)
+              : null,
+        supportsInterviewTrack: id === "interview",
+        v2RubricVersion: rubricVersion(
+          id,
+          id === "interview" ? "job" : null,
+          "v2",
+        ),
       };
     }),
     quota: quota.data,
   });
+
+  return {
+    ...parsed,
+    customTopics: userTopics,
+    documents: userDocs,
+  };
 }

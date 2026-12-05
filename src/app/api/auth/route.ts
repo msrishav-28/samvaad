@@ -17,7 +17,7 @@ export const POST = (r: Request) =>
     const b = schema.parse(await json(r));
     const client = await authClient();
     const next = safeNext(b.next ?? null);
-    const base = process.env.APP_ORIGIN || new URL(r.url).origin;
+    const base = process.env.APP_ORIGIN!;
     let error: unknown = null;
     let message = "";
     if (b.action === "login") {
@@ -70,6 +70,7 @@ export const POST = (r: Request) =>
             code: "AUTH",
             message:
               "Authentication could not complete. Check your details, email verification and try again.",
+            retryable: false,
           },
         },
         400,

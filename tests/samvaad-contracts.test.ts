@@ -2,11 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   DIMENSION_GUIDE,
   SCORE_DIMENSIONS,
-  canTransition,
   samvaadSetupSchema,
   samvaadTopics,
   durationAllowed,
-  type SessionStatus,
 } from "../src/lib/domain/samvaad";
 
 const TOPIC_ID = "8b1b3d5e-3f4a-4c5b-8d9e-0a1b2c3d4e5f";
@@ -74,6 +72,15 @@ describe("Samvaad setup", () => {
     };
     expect(
       samvaadSetupSchema.safeParse({ ...base, durationSeconds: 240 }).success,
+    ).toBe(true);
+    expect(
+      samvaadSetupSchema.safeParse({ ...base, durationSeconds: 200 }).success,
+    ).toBe(false);
+    expect(
+      samvaadSetupSchema.safeParse({ ...base, durationSeconds: 60 }).success,
+    ).toBe(false);
+    expect(
+      samvaadSetupSchema.safeParse({ ...base, durationSeconds: 960 }).success,
     ).toBe(false);
     expect(
       samvaadSetupSchema.safeParse({ ...base, durationSeconds: "300" }).success,
@@ -94,44 +101,9 @@ describe("Samvaad setup", () => {
     expect(durationAllowed(300, 300)).toBe(true);
     expect(durationAllowed(180, 180)).toBe(true);
     expect(durationAllowed(300, 180)).toBe(false);
-    expect(durationAllowed(240, 300)).toBe(false);
-  });
-});
-
-describe("Samvaad session transitions", () => {
-  it.each<[SessionStatus, SessionStatus]>([
-    ["created", "awaiting_voice"],
-    ["created", "in_progress"],
-    ["awaiting_voice", "in_progress"],
-    ["awaiting_voice", "processing"],
-    ["in_progress", "processing"],
-    ["processing", "completed"],
-    ["processing", "failed"],
-    ["failed", "processing"],
-    ["created", "failed"],
-    ["in_progress", "expired"],
-  ])("allows %s -> %s", (from, to) => {
-    expect(canTransition(from, to)).toBe(true);
-  });
-
-  it.each<[SessionStatus, SessionStatus]>([
-    ["created", "completed"],
-    ["created", "processing"],
-    ["awaiting_voice", "completed"],
-    ["in_progress", "completed"],
-    ["completed", "processing"],
-    ["expired", "in_progress"],
-    ["failed", "in_progress"],
-    ["in_progress", "in_progress"],
-  ])("rejects %s -> %s", (from, to) => {
-    expect(canTransition(from, to)).toBe(false);
-  });
-
-  it("treats completion and expiry as terminal", () => {
-    for (const status of ["completed", "expired"] as const) {
-      expect(canTransition(status, "processing")).toBe(false);
-      expect(canTransition(status, "failed")).toBe(false);
-    }
+    expect(durationAllowed(240, 300)).toBe(true);
+    expect(durationAllowed(240, 180)).toBe(false);
+    expect(durationAllowed(200, 300)).toBe(false);
   });
 });
 

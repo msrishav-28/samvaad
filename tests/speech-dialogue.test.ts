@@ -164,11 +164,18 @@ it("assigns stable distinct GD roles and provider voices", () => {
     "moderator",
     "peer_a",
     "peer_b",
-    "moderator",
+    "peer_c",
   ]);
   expect(
-    new Set([voiceFor("moderator"), voiceFor("peer_a"), voiceFor("peer_b")])
-      .size,
-  ).toBe(3);
-  expect(nextActor("interview", 5)).toBe("coach");
+    new Set([
+      voiceFor("moderator"),
+      voiceFor("peer_a"),
+      voiceFor("peer_b"),
+      voiceFor("peer_c"),
+    ]).size,
+  ).toBe(4);
+  expect(nextActor("interview", 5)).toBe("interviewer");
+  expect(nextActor("viva", 1)).toBe("examiner");
+  expect(nextActor("debate", 1)).toBe("opponent");
+  expect(nextActor("presentation", 1)).toBe("audience");
 });

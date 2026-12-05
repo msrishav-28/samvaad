@@ -17,9 +17,16 @@ vi.mock("../src/lib/server/supabase", () => ({
 }));
 vi.mock("../src/lib/server/sessions", () => ({
   topics: mocks.topics,
+  listUserTopics: vi.fn().mockResolvedValue([]),
+  createCustomTopic: vi.fn(),
+  getOwnedCustomTopic: vi.fn(),
   history: mocks.history,
   ownedSession: mocks.owned,
   createSession: mocks.create,
+}));
+vi.mock("../src/lib/server/jobs", () => ({
+  enqueueJob: vi.fn(),
+  runSpecificJob: vi.fn(),
 }));
 vi.mock("../src/lib/server/workflow", () => ({
   openVoice: mocks.voice,

@@ -1,27 +1,27 @@
 # Samvaad
 
 ![Node.js 24](https://img.shields.io/badge/Node.js-24-339933?logo=nodedotjs&logoColor=white)
-![Next.js 16.4.3](https://img.shields.io/badge/Next.js-16.4.3-000000?logo=nextdotjs&logoColor=white)
+![Next.js 16.5](https://img.shields.io/badge/Next.js-16.5-000000?logo=nextdotjs&logoColor=white)
 ![React 19.3.1](https://img.shields.io/badge/React-19.3.1-149ECA?logo=react&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178C6?logo=typescript&logoColor=white)
 ![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-4-06B6D4?logo=tailwindcss&logoColor=white)
 ![Supabase](https://img.shields.io/badge/Supabase-PostgreSQL-3FCF8E?logo=supabase&logoColor=white)
 
-Samvaad is an English voice-practice application for students preparing for interviews, vivas, debates, group discussions, and presentations. Choose a topic, difficulty, and three- or five-minute round; speak with disclosed AI participants; then review feedback grounded in the saved transcript.
+Samvaad is an English voice-practice application for students preparing for interviews, vivas, debates, group discussions, and presentations. Choose a curated or custom researched topic, optional resume/viva PDF context, difficulty, and duration (`120..900` seconds in whole minutes, including `3`- and `5`-minute presets); speak with disclosed AI participants; then review feedback grounded in the saved transcript.
 
 Developed for **Gnani AI's The Great Indian AI Internship Challenge**.
 
 ## Practice and feedback
 
-| Practice mode    | Conversation                                                                         |
-| ---------------- | ------------------------------------------------------------------------------------ |
-| Interview        | One AI counterpart asks for explanations and follows up on answers.                  |
-| Viva             | One AI counterpart asks why, how, and what-if questions.                             |
-| Debate           | One AI counterpart challenges the student's position respectfully.                   |
-| Group discussion | An AI moderator and two AI peers participate alongside the student.                  |
-| Presentation     | One AI counterpart listens during the protected delivery phase, then asks questions. |
+| Practice mode    | Conversation                                                                                          |
+| ---------------- | ----------------------------------------------------------------------------------------------------- |
+| Interview        | 1-on-1 `interviewer` supporting Job track (role + Resume PDF) or General track (purpose + topic).     |
+| Viva             | 1-on-1 `examiner` asking why, how, and what-if questions grounded in topic and uploaded study PDF.    |
+| Debate           | 1-on-1 `opponent` using synthesized topic briefs and returning argument-polish rewrites.              |
+| Group discussion | Three distinct AI peers (`peer_a`, `peer_b`, `peer_c`) + light `moderator` + silent reviewer.         |
+| Presentation     | Protected uninterrupted `2/3` delivery phase followed by `phase: "qa"` audience Q&A and silent notes. |
 
-The code implements five curated topics, Gentle/Standard/Intense difficulty, a microphone check, separate microphone and speaker controls, session history, and repeat practice. Each completed report contains eight dimension scores, a strongest moment, an improvement opportunity, and exactly three practice actions. The application calculates the overall score from the dimension scores.
+The backend provides five curated topics plus user-created custom researched topics, Resume (`resume`) and Viva study (`viva_material`) PDF ingestion via `unpdf`, Gentle/Standard/Intense difficulty, non-blocking Render gateway warmup + real-time SSE progress streams, and mode-specific `v2` scoring rubrics alongside legacy `v1` rubrics under a single canonical `/api/*` API surface. Each scorecard excludes unreached `notApplicable` dimensions from the overall total, computes percentage scores server-side, and verifies student evidence quotes against the finalized transcript.
 
 Live availability depends on configuration and service readiness. This repository is not evidence of production acceptance. Voice sessions cannot resume after disconnection, and complete final-word capture still needs real-device acceptance. See [validation and limitations](documentation/validation.md).
 
@@ -72,7 +72,7 @@ Gnani handles speech. Groq, Gemini, or an explicitly configured compatible text 
 - [Student guide](documentation/user-guide.md): accounts, practice, feedback, and troubleshooting.
 - [Documentation index](documentation/index.md): the complete user and engineering reading paths.
 - [Development](documentation/development.md) and [configuration](documentation/configuration.md): local setup and environment settings.
-- [Architecture](documentation/architecture.md), [API](documentation/api.md), and [database](documentation/database.md): implementation contracts and trust boundaries.
+- [Architecture](documentation/architecture.md), [API](documentation/api.md), [Frontend Contract](documentation/frontend-contract.md), and [database](documentation/database.md): implementation contracts and trust boundaries.
 - [Operations](documentation/operations.md) and [validation](documentation/validation.md): deployment, recovery, diagnostics, and release checks.
 - [Contributing](CONTRIBUTING.md) and [security](SECURITY.md): change discipline and sensitive-data handling.
 

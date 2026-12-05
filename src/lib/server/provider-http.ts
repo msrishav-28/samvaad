@@ -17,6 +17,7 @@ export async function providerJson(
       signal: AbortSignal.timeout(timeout),
     });
     if (!response.ok) {
+      await response.body?.cancel();
       console.warn(
         JSON.stringify({
           event: "provider_request_rejected",
@@ -29,7 +30,7 @@ export async function providerJson(
         code === "GNANI_ERROR" && response.status === 429 ? 429 : 502,
         response.status === 429 ||
           response.status >= 500 ||
-          response.status === 404,
+          response.status === 408,
       );
     }
     const reader = response.body?.getReader();

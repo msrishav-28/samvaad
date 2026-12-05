@@ -104,7 +104,7 @@ No raw audio is written by the application. That statement does not establish ex
 
 ## Conversation policy
 
-`domain/practice-mode.ts` defines the modes and rubric versions. `voice/dialogue.ts` has the transport's dialogue prompts and actor/voice mapping. The gateway enforces timing and cancellation independently of model instructions. Group discussion rotates moderator/peer roles; other modes use `coach`. Presentation blocks generated follow-ups during the first two thirds of the duration.
+`domain/practice-mode.ts` defines the five modes, interview tracks, `PROGRESS_STAGES`, and both `v1` and mode-specific `V2_RUBRICS`. `voice/dialogue.ts` stores the transport's dialogue prompts and actor/voice mapping. The gateway enforces timing and cancellation independently of model instructions: Interview uses `interviewer`, Viva uses `examiner`, Debate uses `opponent`, Presentation uses `audience` (blocking follow-ups for the first two-thirds of planned duration before emitting `phase: "qa"`), and Group Discussion rotates a light `moderator` and three distinct peers (`peer_a`, `peer_b`, `peer_c`) observed by a silent post-round reviewer.
 
 AI dialogue is bounded by response size, timeouts, at most two unpublished requests for eligible transient errors, total turn limits, and an audio-byte budget. The current audio budget is 35% of planned round duration at the configured PCM rate. It is a code bound, not measured participant airtime or a turn-balance guarantee.
 
@@ -114,7 +114,7 @@ Provider finals are bound to the active recognition request and segment sequence
 
 `known-utterances-drained-v1` means the adapter drained the utterances it knew about. It is not a provider acknowledgement that every final spoken word was captured. Final-word acceptance remains a separate live requirement.
 
-The scorer requires a parsed two-sided transcript and at least 120 normalized student characters. It requests exactly eight unique dimensions and exactly three actions. Quoted evidence must match within one student turn after whitespace normalization; the validator rejects invented or cross-turn quotes. The application computes `round(sum(dimension scores) * 20 / 8)` and disregards a model-supplied total.
+The scorer requires a parsed two-sided transcript and at least 120 normalized student characters. It evaluates either the 8 legacy `v1` dimensions or the mode-specific `v2` rubric (`4..7` dimensions) alongside three actions, optional `argumentPolishes`, and silent reviewer `observerNotes` (`group_discussion` and `presentation`). Dimensions explicitly marked `notApplicable: true` (only permitted on designated optional rubric criteria) are excluded from the weighted denominator so short/timer-ended sessions are never artificially penalized; the server computes the exact average percentage and disregards any model-supplied total. Quoted evidence must match within one student turn after whitespace/punctuation normalization; the validator rejects invented or cross-turn quotes.
 
 The scoring prompt prohibits vocal/emotional assessment, treats transcript instructions as untrusted content, and accounts for mode context. Output is schema-validated and rendered as text. These are enforcement measures and prompt constraints, not a guarantee that AI coaching is factually correct.
 
@@ -136,9 +136,9 @@ stateDiagram-v2
   expired --> [*]
 ```
 
-This diagram describes the current direct-speech path. The shared domain transition helper and historical database functions allow additional legacy transitions; they do not expose a public retry/resurrection endpoint for failed live runs.
+This diagram describes the direct-speech lifecycle enforced by atomic PostgreSQL RPC transitions; there is no public retry or resurrection endpoint for failed live runs.
 
-Status reads and completion requests can schedule `processSession` with Next.js `after`. A separate secret-protected recovery endpoint checks at most two due sessions per invocation and expires unstarted rounds older than 30 minutes. The supplied Vercel schedule invokes recovery daily at `0 0 * * *` (UTC); it is not a continuously polling worker.
+Status reads, SSE event streams, topic/document uploads, and completion requests schedule async workers via Next.js `after()` and durable rows in `samvaad.jobs` (`claim_next_jobs` with `FOR UPDATE SKIP LOCKED`). Secret-protected `/api/internal/reconcile` expires unstarted rounds older than 30 minutes, drains queued background jobs, warms the gateway, and recovers due active/processing sessions. Vercel invokes daily recovery at `0 0 * * *` (UTC), supplemented by `.github/workflows/reconcile.yml` on a 10-minute schedule when secrets are configured.
 
 SQL grants one worker a 90-second lease token, and stale-token updates cannot finish a session. Scoring attempts are persisted before requests and limited to two. A provider failure can leave a preserved transcript with no score. A stopped gateway cannot resume its in-memory voice stream; recovery resolves stored status rather than reconstructing audio.
 

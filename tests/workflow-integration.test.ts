@@ -56,6 +56,8 @@ beforeAll(async () => {
     "202611090001_direct_speech.sql",
     "202611090002_speech_start_clock.sql",
     "202611100001_speech_empty_finals.sql",
+    "202612050001_backend_cleanup_and_fixes.sql",
+    "202612050002_phase2_platform.sql",
   ])
     await db.exec(await readFile(`supabase/migrations/${file}`, "utf8"));
   await db.query("insert into auth.users values($1),($2)", [alice, bob]);
@@ -195,18 +197,6 @@ it("binds single-use grants to an owned run without Platform IDs", async () => {
       p_hash: createHash("sha256").update(grant.grant).digest("hex"),
     }),
   ).rejects.toThrow("SESSION_NOT_ACTIVE");
-  expect(
-    (
-      await db.query(
-        "select voice_agent_id,voice_run_id,voice_execution_id from samvaad.sessions where id=$1",
-        [id],
-      )
-    ).rows[0],
-  ).toEqual({
-    voice_agent_id: null,
-    voice_run_id: null,
-    voice_execution_id: null,
-  });
   await expect(openVoice(alice, id)).rejects.toMatchObject({
     code: "SESSION_NOT_ACTIVE",
   });
@@ -235,6 +225,49 @@ it("expires an unconsumed grant and cannot consume it later", async () => {
       )
     ).rows[0].status,
   ).toBe("failed");
+  expect(
+    (
+      await db.query<{ state: string; completeness: string }>(
+        "select state, completeness from samvaad.speech_runs where id=$1",
+        [grant.runId],
+      )
+    ).rows[0],
+  ).toEqual({ state: "failed", completeness: "incomplete" });
+});
+
+it("still scores a completed drained transcript even after processing_deadline has elapsed", async () => {
+  await finalize();
+  await db.query(
+    "update samvaad.sessions set processing_deadline=now()-interval '1 minute', next_poll_at=now()-interval '1 minute' where id=$1",
+    [id],
+  );
+  await processSession(id);
+  const row = (
+    await db.query<{ status: string; overall_score: number }>(
+      "select status, overall_score from samvaad.sessions where id=$1",
+      [id],
+    )
+  ).rows[0];
+  expect(row.status).toBe("completed");
+  expect(row.overall_score).toBe(previewSession.scorecard!.overallScore);
+});
+
+it("drops legacy session_events and rejects malformed speech_event inputs cleanly", async () => {
+  await connect();
+  await rpc("start_speech", { p_run: run, p_request: "request" });
+  await expect(
+    db.query("select count(*) from samvaad.session_events"),
+  ).rejects.toThrow();
+  await expect(
+    event("student", {
+      index: 1,
+      segmentId: "request-seg-1",
+      utteranceId: "u-1",
+    }),
+  ).rejects.toThrow("VALIDATION_ERROR");
+  await expect(
+    event("delivery", { id: "not-a-number", state: "sent" }),
+  ).rejects.toThrow("VALIDATION_ERROR");
 });
 it("preserves finals, rejects conflicts/gaps and prevents updates", async () => {
   await connect();

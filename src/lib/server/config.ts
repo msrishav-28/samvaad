@@ -47,11 +47,17 @@ export function samvaadConfigured() {
   );
 }
 
-export function maxSessionDuration(): 180 | 300 {
+export function maxSessionDuration(): number {
   const raw = process.env.MAX_SESSION_DURATION_SECONDS;
-  if (!raw) return 300;
+  if (!raw) return 900;
   const value = Number(raw);
-  if (value !== 180 && value !== 300) throw new Error("CONFIGURATION");
+  if (
+    !Number.isInteger(value) ||
+    value < 120 ||
+    value > 900 ||
+    value % 60 !== 0
+  )
+    throw new Error("CONFIGURATION");
   return value;
 }
 
@@ -65,42 +71,31 @@ export function dailySessionLimit() {
   return value;
 }
 
-export function secureBase(name: string, fallback?: string) {
-  try {
-    const url = new URL(process.env[name] || fallback || required(name));
-    if (
-      url.protocol !== "https:" ||
-      url.username ||
-      url.password ||
-      url.search ||
-      url.hash
-    )
-      throw new Error();
-    return url.toString().replace(/\/$/, "");
-  } catch {
-    throw new Error("CONFIGURATION");
-  }
-}
-
-export function voiceConfig(_duration?: 180 | 300, _mode?: string) {
-  if (_duration && _duration > maxSessionDuration())
+export function voiceConfig(duration?: number, mode?: string) {
+  if (duration && duration > maxSessionDuration())
     throw new Error("CONFIGURATION");
   if (
-    _mode &&
+    mode &&
     ![
       "interview",
       "viva",
       "debate",
       "group_discussion",
       "presentation",
-    ].includes(_mode)
+    ].includes(mode)
   )
     throw new Error("CONFIGURATION");
   if (process.env.VOICE_RUNTIME_ENABLED !== "true")
     throw new Error("CONFIGURATION");
   required("GNANI_SPEECH_API_KEY");
-  const url = new URL(required("SAMVAAD_VOICE_WS_URL"));
-  const app = new URL(required("APP_ORIGIN"));
+  let url: URL;
+  let app: URL;
+  try {
+    url = new URL(required("SAMVAAD_VOICE_WS_URL"));
+    app = new URL(required("APP_ORIGIN"));
+  } catch {
+    throw new Error("CONFIGURATION");
+  }
   const local =
     app.protocol === "http:" &&
     ["127.0.0.1", "localhost", "[::1]"].includes(app.hostname) &&

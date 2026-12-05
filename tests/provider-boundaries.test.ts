@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { providerJson } from "../src/lib/server/provider-http";
 import { scoreTranscript } from "../src/lib/server/scoring";
-import { secureBase, voiceConfig } from "../src/lib/server/config";
+import { voiceConfig } from "../src/lib/server/config";
 import { secretMatches } from "../src/lib/server/secrets";
 import { previewSession } from "../src/lib/server/preview-data";
 afterEach(() => {
@@ -48,18 +48,49 @@ describe("provider and secret boundaries", () => {
       providerJson("https://example.test", {}, "GNANI_ERROR", 1000, 50),
     ).rejects.toMatchObject({ code: "GNANI_ERROR" });
   });
-  it("requires secure configured endpoints and an explicit runtime switch", () => {
+  it("requires valid configured voice endpoints and an explicit runtime switch", () => {
+    vi.stubEnv("VOICE_RUNTIME_ENABLED", "true");
+    vi.stubEnv("GNANI_SPEECH_API_KEY", "synthetic");
+    vi.stubEnv("APP_ORIGIN", "https://app.example.test");
     for (const value of [
-      "http://example.test",
-      "https://name:pass@example.test",
-      "https://example.test?key=secret",
-      "invalid",
+      "http://example.test/speech",
+      "wss://name:pass@example.test/speech",
+      "wss://example.test/speech?key=secret",
+      "not-a-url",
     ]) {
-      vi.stubEnv("REASONING_BASE_URL", value);
-      expect(() => secureBase("REASONING_BASE_URL")).toThrow("CONFIGURATION");
+      vi.stubEnv("SAMVAAD_VOICE_WS_URL", value);
+      expect(() => voiceConfig(180)).toThrow("CONFIGURATION");
     }
+    vi.stubEnv("SAMVAAD_VOICE_WS_URL", "wss://voice.example.test/speech");
     vi.stubEnv("VOICE_RUNTIME_ENABLED", "false");
     expect(() => voiceConfig(180)).toThrow("CONFIGURATION");
+  });
+  it("marks upstream 408 retryable and 404 non-retryable while cancelling error bodies", async () => {
+    const cancel404 = vi.fn().mockResolvedValue(undefined);
+    const cancel408 = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValueOnce({
+          ok: false,
+          status: 404,
+          body: { cancel: cancel404 },
+        })
+        .mockResolvedValueOnce({
+          ok: false,
+          status: 408,
+          body: { cancel: cancel408 },
+        }),
+    );
+    await expect(
+      providerJson("https://example.test", {}, "SCORING_FAILED"),
+    ).rejects.toMatchObject({ code: "SCORING_FAILED", retryable: false });
+    await expect(
+      providerJson("https://example.test", {}, "SCORING_FAILED"),
+    ).rejects.toMatchObject({ code: "SCORING_FAILED", retryable: true });
+    expect(cancel404).toHaveBeenCalledOnce();
+    expect(cancel408).toHaveBeenCalledOnce();
   });
   it("compares secrets without accepting empty, prefix or oversized inputs", () => {
     const secret = "s".repeat(32);
@@ -88,7 +119,9 @@ describe("provider and secret boundaries", () => {
       scoreTranscript(previewSession.transcript!),
     ).rejects.toMatchObject({ code: "SCORING_FAILED" });
     const body = JSON.parse(fetch.mock.calls[0][1].body);
-    expect(body.messages[0].content).toContain("untrusted transcript data");
+    expect(body.messages[0].content).toContain(
+      "untrusted transcript and context data",
+    );
     expect(JSON.parse(body.messages[1].content).transcript).toEqual(
       previewSession.transcript!.turns,
     );
@@ -137,5 +170,11 @@ it("uses strict scorecard structure for the selected supported Groq model", asyn
     minItems: 8,
     maxItems: 8,
   });
+  expect(contract.schema.required).toEqual([
+    "strongestMoment",
+    "weakestMoment",
+    "dimensions",
+    "practiceActions",
+  ]);
   expect(contract.schema.properties.overallScore).toBeUndefined();
 });

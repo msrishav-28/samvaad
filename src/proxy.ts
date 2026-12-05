@@ -3,7 +3,8 @@ import { NextResponse, type NextRequest } from "next/server";
 export async function proxy(request: NextRequest) {
   // Reject before streaming begins; page-level notFound can otherwise return 200.
   if (
-    request.nextUrl.pathname === "/preview" &&
+    (request.nextUrl.pathname === "/preview" ||
+      request.nextUrl.pathname.startsWith("/preview/")) &&
     process.env.UI_PREVIEW_ENABLED !== "true"
   ) {
     return new NextResponse("Not found", {
@@ -26,8 +27,10 @@ export async function proxy(request: NextRequest) {
   if (
     !process.env.NEXT_PUBLIC_SUPABASE_URL ||
     !process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
-  )
+  ) {
+    response.headers.set("Cache-Control", "private, no-store");
     return response;
+  }
   const client = createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL,
     process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,

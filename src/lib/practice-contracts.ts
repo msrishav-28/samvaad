@@ -1,10 +1,13 @@
 import { z } from "zod";
 import { topicSchema } from "./product-contracts";
-import type { Difficulty } from "./domain/samvaad";
+import { durationSecondsSchema, type Difficulty } from "./domain/samvaad";
+import {
+  practiceModeSchema as modeSchema,
+  type PracticeMode,
+} from "./domain/practice-mode";
 
 export { practiceModeSchema as modeSchema } from "./domain/practice-mode";
-import { practiceModeSchema as modeSchema } from "./domain/practice-mode";
-export type PracticeMode = z.infer<typeof modeSchema>;
+export type { PracticeMode };
 export const modeLabels: Record<PracticeMode, string> = {
   interview: "Interview",
   viva: "Viva",
@@ -19,10 +22,25 @@ export const modeDescriptions: Record<PracticeMode, string> = {
   group_discussion: "Practise contributing and responding with one AI partner.",
   presentation: "Deliver your opening, then take questions.",
 };
-const durationSchema = z.union([z.literal(180), z.literal(300)]);
 export const practiceOptionsSchema = z
   .object({
     contractVersion: z.union([z.literal(1), z.literal(2)]),
+    gateway: z
+      .object({
+        enabled: z.boolean(),
+        ready: z.boolean(),
+        stage: z.enum(["disabled", "warming_gateway", "ready"]),
+        estimatedSeconds: z.number().int().nonnegative(),
+      })
+      .optional(),
+    presetDurations: z.array(durationSecondsSchema).optional(),
+    durationRange: z
+      .object({
+        min: z.number().int(),
+        max: z.number().int(),
+        step: z.literal(60),
+      })
+      .optional(),
     modes: z
       .array(
         z.object({
@@ -32,8 +50,15 @@ export const practiceOptionsSchema = z
           available: z.boolean(),
           unavailableReason: z.string().min(1).nullable(),
           topics: z.array(topicSchema),
-          durations: z.array(durationSchema),
+          durations: z.array(durationSecondsSchema),
           rubricVersion: z.string().min(1),
+          supportsCustomTopic: z.boolean().optional(),
+          supportsDocument: z
+            .enum(["resume", "viva_material"])
+            .nullable()
+            .optional(),
+          supportsInterviewTrack: z.boolean().optional(),
+          v2RubricVersion: z.string().min(1).optional(),
         }),
       )
       .length(5),
@@ -83,7 +108,7 @@ export function createPracticeBody(
   mode: PracticeMode,
   topicId: string,
   difficulty: Difficulty,
-  durationSeconds: 180 | 300,
+  durationSeconds: number,
 ) {
   if (version === 1 && mode !== "group_discussion")
     throw new Error("Unsupported practice mode");
