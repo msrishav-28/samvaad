@@ -169,7 +169,11 @@ export async function getDiagnosticsSnapshot() {
   return {
     checkedAt: new Date().toISOString(),
     database: {
-      healthy: !dbProbe.error,
+      healthy:
+        !dbProbe.error &&
+        !jobsRes.error &&
+        !eventsRes.error &&
+        !alertsRes.error,
       latencyMs: dbLatencyMs,
     },
     gateway: gatewayStatus,

@@ -24,6 +24,7 @@ export function BaseThinkingOrb({
   className,
   style,
   frame,
+  pulse,
 }: BaseThinkingOrbProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const timeRef = useRef(0);
@@ -55,9 +56,13 @@ export function BaseThinkingOrb({
           .getPropertyValue(isDark ? "--surface-paper" : "--ink-slate")
           .trim() || (isDark ? "#faf9f5" : "#141413");
       const clay = css.getPropertyValue("--accent-clay").trim() || "#d97757";
-      const radius =
-        Math.min(width, height) * 0.45 * bounded(scale, 0.72, 0.1, 1);
       const t = timeRef.current;
+      const breath =
+        pulse && !reduced.matches
+          ? Math.sin((t * Math.PI * 2) / pulse.periodSeconds) * pulse.amplitude
+          : 0;
+      const radius =
+        Math.min(width, height) * 0.45 * bounded(scale + breath, 0.72, 0.1, 1);
       const clayPulse = (Math.sin(t * 0.8) + 1) / 2;
       // Fixed viewpoint; only the synthetic geometry moves. No pan, zoom or pointer input.
       const yaw = t * 0.12 + 0.6;

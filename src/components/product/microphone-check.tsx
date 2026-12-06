@@ -1,10 +1,15 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import type { ProductSession } from "@/lib/product-contracts";
+import { productRequest } from "@/lib/client/product-api";
+import {
+  gatewayWarmupSchema,
+  type GatewayWarmup,
+  type ProductSession,
+} from "@/lib/product-contracts";
 import { difficultyLabels } from "@/lib/product-contracts";
 import { PageHeading, productHref, setupQuery } from "./shared";
-import { modeLabels } from "@/lib/practice-contracts";
+import { modeDescriptions, modeLabels } from "@/lib/practice-contracts";
 
 export function MicrophoneCheck({
   session,
@@ -17,6 +22,7 @@ export function MicrophoneCheck({
     "idle" | "testing" | "ready" | "silent" | "denied" | "unavailable"
   >("idle");
   const [level, setLevel] = useState(0);
+  const [warmup, setWarmup] = useState<GatewayWarmup | null>(null);
   const stream = useRef<MediaStream | null>(null);
   const context = useRef<AudioContext | null>(null);
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -31,11 +37,20 @@ export function MicrophoneCheck({
   }
   useEffect(() => {
     mounted.current = true;
+    if (!preview) {
+      void productRequest("/api/voice-warmup", gatewayWarmupSchema, {
+        body: {},
+      })
+        .then((result) => {
+          if (mounted.current) setWarmup(result);
+        })
+        .catch(() => {});
+    }
     return () => {
       mounted.current = false;
       stop();
     };
-  }, []);
+  }, [preview]);
   async function test() {
     if (state === "testing") return;
     stop();
@@ -91,19 +106,25 @@ export function MicrophoneCheck({
     }
   }
   const ready = state === "ready";
+  const mode = session.mode ?? "group_discussion";
+  const ctx = session.sessionContext;
   return (
     <main id="main" tabIndex={-1} className="product-main check-main">
       <PageHeading
         eyebrow="Before you take the floor"
         title="Check your microphone before entering the room."
       >
-        {session.mode && session.mode !== "group_discussion"
-          ? `${modeLabels[session.mode]} with one AI voice. ${session.mode === "presentation" ? "Your delivery comes first, followed by questions." : "Listen, respond and develop your reasoning."}`
-          : "One AI panel voice plays moderator, supporter and challenger. The panel may interrupt you."}
+        {modeDescriptions[mode]}
       </PageHeading>
+      {warmup?.enabled && !warmup.ready && (
+        <p role="status" className="notice-panel">
+          Waking the voice server in the background (~{warmup.estimatedSeconds}s
+          after idle) while you test your microphone.
+        </p>
+      )}
       <div className="check-grid">
         <section className="round-brief">
-          <span className="tag">Your discussion</span>
+          <span className="tag">{modeLabels[mode]}</span>
           <h2>{session.topic.title}</h2>
           <p>{session.topic.description}</p>
           <dl className="summary-details">
@@ -119,11 +140,66 @@ export function MicrophoneCheck({
               <dt>Language</dt>
               <dd>English</dd>
             </div>
+            {session.interviewTrack && (
+              <div>
+                <dt>Track</dt>
+                <dd>
+                  {session.interviewTrack === "job"
+                    ? "Job interview"
+                    : "General interview"}
+                </dd>
+              </div>
+            )}
+            {ctx?.targetRole && (
+              <div>
+                <dt>Role</dt>
+                <dd>{ctx.targetRole}</dd>
+              </div>
+            )}
+            {ctx?.stance && (
+              <div>
+                <dt>Stance</dt>
+                <dd>{ctx.stance}</dd>
+              </div>
+            )}
+            {ctx?.audience && (
+              <div>
+                <dt>Audience</dt>
+                <dd>{ctx.audience}</dd>
+              </div>
+            )}
           </dl>
           <ul className="room-rules">
-            <li>Make your point. You don’t need a perfect opening.</li>
-            <li>Expect a question, a challenge and room to respond.</li>
-            <li>Your scorecard comes after the conversation.</li>
+            {mode === "presentation" ? (
+              <>
+                <li>
+                  The first two-thirds of the clock are protected for
+                  uninterrupted delivery.
+                </li>
+                <li>
+                  Audience Q&amp;A opens automatically for the final third.
+                </li>
+                <li>Your scorecard arrives right after you end the round.</li>
+              </>
+            ) : mode === "group_discussion" ? (
+              <>
+                <li>
+                  A light moderator and three distinct AI peers join the table.
+                </li>
+                <li>Respond directly to earlier peers and build on ideas.</li>
+                <li>
+                  A silent reviewer scores your transcript after the discussion.
+                </li>
+              </>
+            ) : (
+              <>
+                <li>Make your point. You don’t need a perfect opening.</li>
+                <li>
+                  Expect targeted 1-on-1 follow-ups that test your reasoning.
+                </li>
+                <li>Your scorecard arrives right after the conversation.</li>
+              </>
+            )}
           </ul>
         </section>
         <section className="mic-check-panel">
@@ -184,12 +260,15 @@ export function MicrophoneCheck({
             </button>
           )}
           <p className="fine-print">
-            The test lasts four seconds. Audio is not saved. The discussion
-            starts only when you choose “Start discussion” in the room.
+            The test lasts four seconds. Audio is not saved. The round starts
+            only when you start it inside the practice room.
           </p>
         </section>
       </div>
-      <Link className="text-link" href={productHref("/practice", preview)}>
+      <Link
+        className="text-link"
+        href={productHref(`/practice?${setupQuery(session)}`, preview)}
+      >
         ← Change your setup
       </Link>
     </main>

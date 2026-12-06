@@ -26,7 +26,7 @@ export function SessionScreen({
     stage === "processing" || stage === "report" ? 4000 : 0,
     pendingSession,
   );
-  if (resource.loading)
+  if (resource.loading && !resource.data)
     return (
       <main id="main" tabIndex={-1} className="product-main">
         <BusyState label="Loading your round…" />

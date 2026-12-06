@@ -229,7 +229,7 @@ export function LivePanelSimulator() {
           <div className="lg:col-span-7 min-w-0 flex flex-col gap-2.5">
             <div className="flex items-center gap-2 text-xs font-mono uppercase tracking-wider text-clay font-semibold">
               <span className="inline-block w-2 h-2 rounded-full bg-clay" />
-              <span>THREE PRESSURE LEVELS · 3- OR 5-MINUTE SESSIONS</span>
+              <span>THREE PRESSURE LEVELS · 2 TO 15 MINUTE SESSIONS</span>
             </div>
             <h3 className="font-serif text-2xl sm:text-3xl lg:text-4xl font-bold text-ink tracking-tight leading-tight text-balance">
               Start with patient turn-taking, then work up to live panel
@@ -237,9 +237,9 @@ export function LivePanelSimulator() {
             </h3>
             <p className="text-sm sm:text-base font-sans text-graphite leading-relaxed max-w-2xl">
               Calibrate how quickly the panel steps in when your argument
-              drifts, and choose between a focused 3-minute sprint or an
-              extended 5-minute defense for interviews, vivas, debates, and
-              group discussions.
+              drifts, and choose quick 3- or 5-minute presets or any custom
+              length up to 15 minutes for deep interviews, vivas, debates, and
+              presentations.
             </p>
           </div>
 

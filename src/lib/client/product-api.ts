@@ -5,24 +5,42 @@ import { ApiError } from "./api";
 export async function productRequest<T>(
   path: string,
   schema: z.ZodType<T>,
-  options: { body?: unknown; key?: string; signal?: AbortSignal } = {},
+  options: {
+    body?: unknown;
+    method?: "GET" | "POST" | "DELETE";
+    key?: string;
+    signal?: AbortSignal;
+    timeoutMs?: number;
+  } = {},
 ): Promise<T> {
-  const timeout = AbortSignal.timeout(15000);
+  const isFormData =
+    typeof FormData !== "undefined" && options.body instanceof FormData;
+  const timeout = AbortSignal.timeout(
+    options.timeoutMs ?? (isFormData ? 60000 : 15000),
+  );
   const signal = options.signal
     ? AbortSignal.any([timeout, options.signal])
     : timeout;
+  const method =
+    options.method ?? (options.body === undefined ? "GET" : "POST");
   let response: Response;
   try {
     response = await fetch(path, {
-      method: options.body === undefined ? "GET" : "POST",
+      method,
       cache: "no-store",
       signal,
       headers: {
-        "Content-Type": "application/json",
+        ...(options.body === undefined || isFormData
+          ? {}
+          : { "Content-Type": "application/json" }),
         ...(options.key ? { "Idempotency-Key": options.key } : {}),
       },
       body:
-        options.body === undefined ? undefined : JSON.stringify(options.body),
+        options.body === undefined
+          ? undefined
+          : isFormData
+            ? (options.body as FormData)
+            : JSON.stringify(options.body),
     });
   } catch (error) {
     if (options.signal?.aborted) throw error;

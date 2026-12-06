@@ -9,6 +9,7 @@ import {
   ScrollReveal,
   HeroInterruptionDemo,
   AnimatedNumber,
+  WordReveal,
 } from "@/components/marketing/editorial-reveal";
 
 export default function SamvaadHomePage() {
@@ -33,15 +34,12 @@ export default function SamvaadHomePage() {
                   </span>
                 </div>
 
-                <h1
-                  id="hero-heading"
+                <WordReveal
+                  as="h1"
+                  text="Practice the moment before you speak."
+                  highlightWords={["before", "you", "speak"]}
                   className="font-serif text-4xl sm:text-5xl lg:text-[60px] font-bold tracking-tight text-ink leading-[1.05] text-balance"
-                >
-                  Practice the moment{" "}
-                  <span className="italic font-normal text-clay">
-                    before you speak.
-                  </span>
-                </h1>
+                />
 
                 <p className="font-sans text-base sm:text-lg text-graphite leading-relaxed max-w-2xl text-pretty">
                   A voice practice partner for students preparing for{" "}
@@ -50,8 +48,8 @@ export default function SamvaadHomePage() {
                     presentations
                   </strong>
                   —with adaptive questions, realistic mid-sentence
-                  interruptions, and actionable feedback across eight rubric
-                  dimensions.
+                  interruptions, and evidence-grounded feedback tailored to each
+                  format.
                 </p>
 
                 {/* Student Speaking Formats Pill Bar */}
@@ -102,26 +100,26 @@ export default function SamvaadHomePage() {
                 <div className="pt-4 border-t border-stone grid grid-cols-3 gap-4 sm:gap-6">
                   <div>
                     <div className="font-serif text-2xl sm:text-3xl font-bold text-ink">
-                      <AnimatedNumber value={3} suffix=" Roles" />
+                      <AnimatedNumber value={3} suffix="+ Peers" />
                     </div>
                     <div className="text-xs font-sans text-ashen">
-                      Moderator, Supporter, Challenger
+                      Moderator, 3 GD Peers &amp; Silent Coach
                     </div>
                   </div>
                   <div>
                     <div className="font-serif text-2xl sm:text-3xl font-bold text-ink">
-                      <AnimatedNumber value={8} suffix=" Rubrics" />
+                      <AnimatedNumber value={5} suffix=" Modes" />
                     </div>
                     <div className="text-xs font-sans text-ashen">
-                      Grounded in your exact quotes
+                      Tailored rubrics grounded in quotes
                     </div>
                   </div>
                   <div>
                     <div className="font-serif text-2xl sm:text-3xl font-bold text-clay">
-                      <AnimatedNumber value={3} suffix="–5 Min" />
+                      <AnimatedNumber value={2} suffix="–15 Min" />
                     </div>
                     <div className="text-xs font-sans text-ashen">
-                      Focused daily practice rounds
+                      Custom sprint to deep-dive rounds
                     </div>
                   </div>
                 </div>
@@ -190,9 +188,9 @@ export default function SamvaadHomePage() {
                 pressure.
               </h2>
               <p className="font-sans text-sm sm:text-base text-cloud mt-3 max-w-xl leading-relaxed">
-                Start a 3-minute voice session, test your opening claim against
-                live pushback, and review your 8-dimension scorecard
-                immediately.
+                Start a voice round from 2 to 15 minutes, test your opening
+                claim against live pushback, and review your mode-tailored
+                scorecard, reviewer notes, and stronger phrasings immediately.
               </p>
             </div>
             <div className="lg:col-span-5 flex flex-wrap lg:justify-end gap-3">

@@ -29,7 +29,7 @@ erDiagram
   SPEECH_RUNS ||--o{ SPEECH_TURNS : preserves
 ```
 
-Profiles/sessions use UUIDs already defined in the repository; speech turns use an always-generated identity. Instants are `TIMESTAMPTZ`. Language is constrained to `en`; difficulty and status are enums; mode/rubric combinations are checked. Foreign keys cascade account/session dependent records, while a topic referenced by a session cannot be deleted. There is no application deletion interface or retention scheduler.
+Profiles/sessions use UUIDs already defined in the repository; speech turns use an always-generated identity. Instants are `TIMESTAMPTZ`. Language is constrained to `en`; difficulty and status are enums; mode/rubric combinations are checked. Foreign keys cascade account/session dependent records, while a topic referenced by a session cannot be deleted. There is no application account/session deletion interface or retention scheduler (users can delete uploaded PDFs via `DELETE /api/documents/{id}` and the Account/Setup UI).
 
 ## SQL sequence
 

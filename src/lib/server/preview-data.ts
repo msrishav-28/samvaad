@@ -16,6 +16,8 @@ const closing =
   "My position is that access should come with a clear explanation of the work. The student still needs to show their own reasoning and be able to defend it.";
 export const previewSession = sessionSchema.parse({
   id: "20000000-0000-4000-8000-000000000001",
+  mode: "group_discussion",
+  rubricVersion: "gd-legacy-v1",
   topic: previewTopics[0],
   difficulty: "standard",
   durationSeconds: 300,
@@ -31,11 +33,13 @@ export const previewSession = sessionSchema.parse({
     turns: [
       {
         speaker: "assistant",
+        actor: "moderator",
         text: "Should colleges allow AI tools for assignments?",
       },
       { speaker: "user", text: words },
       {
         speaker: "assistant",
+        actor: "peer_a",
         text: "How would a teacher know the reasoning was the student’s own?",
       },
       { speaker: "user", text: closing },
@@ -90,6 +94,30 @@ export const previewSession = sessionSchema.parse({
           "State your position, then name the condition that makes it work. Stop once those two ideas are clear.",
       },
     ],
+    argumentPolishes: [
+      {
+        originalClaim:
+          "access should come with a clear explanation of the work",
+        whyWeak:
+          "The condition is sensible, but it stops short of explaining what faculty verify in practice.",
+        elevatedArgument:
+          "Access works only when students submit a short prompt log alongside a two-minute oral check on edge cases.",
+        evidenceTip: "Name the verification check alongside the policy rule.",
+      },
+    ],
+    observerNotes: {
+      participationBalance:
+        "Balanced participation across two clear speaking turns with crisp turn entry.",
+      buildOnPeersSummary:
+        "Addressed peer A's authorship question while anchoring back to your original comparison principle.",
+      missedOpenings: [
+        "Could have offered one concrete oral-defense format to prove authorship.",
+      ],
+      keyObservations: [
+        "Concrete classroom example landed early and framed the policy tradeoff.",
+      ],
+      pacingNotes: "Well-paced turns with clean closing framing.",
+    },
   },
 });
 export const previewHistory: HistoryData = {

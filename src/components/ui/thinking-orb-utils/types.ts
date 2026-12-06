@@ -42,6 +42,8 @@ export interface OrbProps {
   summary?: string;
   /** Hide the caption when composing the orb into a larger labelled figure. */
   showCaption?: boolean;
+  /** Optional sinusoidal expand/contract pulse for state differentiation. */
+  pulse?: { amplitude: number; periodSeconds: number };
 }
 export interface ThinkingOrbProps extends OrbProps {
   variant?: ThinkingOrbVariant | ThinkingOrbMode;

@@ -1,33 +1,33 @@
 /** Presentation copy; scoring rules and topic definitions stay in the domain. */
 export const content = {
-  tagline: "Group discussion practice, out loud.",
+  tagline: "High-stakes speaking practice, out loud.",
   steps: [
     {
       title: "Choose your ground.",
       detail:
-        "Five topics worth discussing. Pick your pressure: Gentle, Standard or Intense. Make it a three- or five-minute round.",
+        "Pick from curated topics or research your own, optionally attach a Resume or Viva PDF, choose Gentle, Standard or Intense pressure, and set any round length from 2 to 15 minutes.",
     },
     {
       title: "Make your case.",
       detail:
-        "Join an AI moderator and two AI peers in group discussion, or one AI counterpart in other modes. Explain your view and respond to the next question.",
+        "Join an AI moderator, three distinct peers, and a silent reviewer in group discussion—or practice 1-on-1 in Interview, Viva, Debate, and Presentation Q&A.",
     },
     {
       title: "Find your next move.",
       detail:
-        "Review your words across eight dimensions. Leave with your strongest moment, an area to improve and exactly three practice actions.",
+        "Review your transcript across mode-specific rubric dimensions, silent reviewer notes, rewritten phrasings, and three concrete practice actions.",
     },
   ],
   questions: [
     {
       question: "How much time do I need?",
       answer:
-        "Choose a three- or five-minute discussion. Allow a little extra time to check your microphone and reflect on your feedback. Sign in to keep your rounds together.",
+        "Choose a preset 3- or 5-minute sprint, or set any duration from 2 to 15 minutes. Allow a little extra time to check your microphone and reflect on your feedback.",
     },
     {
       question: "Who will I be speaking with?",
       answer:
-        "Group discussion uses an AI moderator and two AI peers with distinct views and voices. Other modes use one AI counterpart. These are AI participants, not other students.",
+        "Group discussion includes a light AI moderator and three distinct AI peers observed silently for post-round review. Interview, Viva, and Debate are 1-on-1, and Presentation protects two-thirds of the clock before audience Q&A.",
     },
     {
       question: "Do I need to be a confident speaker?",
@@ -37,7 +37,7 @@ export const content = {
     {
       question: "What will the feedback measure?",
       answer:
-        "The scorecard uses the completed transcript to assess eight discussion skills. Each score needs a reason; quotes must come from your words. It does not judge your accent, pronunciation or vocal confidence.",
+        "The scorecard uses the completed transcript to assess mode-specific rubric criteria (marking untested dimensions as N/A rather than penalizing you). Each score needs a reason; quotes come from your words.",
     },
     {
       question: "Will my voice be recorded?",

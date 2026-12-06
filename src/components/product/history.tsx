@@ -8,6 +8,7 @@ import {
   type HistoryData,
   type SessionSummary,
 } from "@/lib/product-contracts";
+import { modeLabels } from "@/lib/practice-contracts";
 import {
   PageHeading,
   BusyState,
@@ -58,7 +59,8 @@ export function History({ sample }: { sample?: HistoryData }) {
       setBusy(false);
     }
   }
-  const trend = data?.stats.comparison?.trend ?? [];
+  const comparison = data?.stats.comparison ?? null;
+  const trend = comparison?.trend ?? data?.stats.trend ?? [];
   return (
     <main id="main" tabIndex={-1} className="product-main">
       <PageHeading eyebrow="Your history" title="Past sessions & progress.">
@@ -74,6 +76,11 @@ export function History({ sample }: { sample?: HistoryData }) {
                 ? "A little repetition goes a long way."
                 : `Average readiness: ${data.stats.averageScore === null ? "—" : Math.round(data.stats.averageScore)}/100`}
             </p>
+            {data.stats.focus && (
+              <p className="text-xs text-graphite mt-2">
+                <strong>Next focus:</strong> {data.stats.focus}
+              </p>
+            )}
           </div>
           <div className="trend-panel">
             <h2>Comparable practice over time</h2>
@@ -114,8 +121,9 @@ export function History({ sample }: { sample?: HistoryData }) {
                 </svg>
                 <figcaption>
                   <p className="text-xs">
-                    Same mode, topic, rubric, pressure and duration ·
-                    chronological attempts · scores 0–100
+                    {comparison
+                      ? `Same mode (${modeLabels[comparison.mode]}), topic & rubric · chronological attempts · scores 0–100`
+                      : "Recent completed rounds · chronological attempts · scores 0–100"}
                   </p>
                   <details>
                     <summary>Read exact scores</summary>

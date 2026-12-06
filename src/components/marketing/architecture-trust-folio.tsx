@@ -14,15 +14,15 @@ const FAQ_ITEMS = [
   },
   {
     q: "Does Samvaad store recordings of my voice?",
-    a: "No raw voice audio is stored after your session. Samvaad evaluates the conversation transcript to generate your eight-dimension scorecard and three practice actions, keeping your practice history private to your account.",
+    a: "No raw voice audio is stored after your session. Samvaad evaluates the conversation transcript with a silent reviewer to generate your mode-specific scorecard, stronger phrasing rewrites, and three practice actions.",
   },
   {
     q: "How is my Overall Readiness score calculated?",
-    a: "Each dimension is scored from 1 to 5: clarity, structure, relevance, evidence, counterargument handling, conciseness, composure and closing. The total is calculated from their average. Composure refers to the response visible in the transcript, not an inference about your voice or emotions.",
+    a: "Each applicable rubric dimension for your chosen mode is scored from 1 to 5, and the overall score is the average scaled to 100. Untested optional dimensions are marked N/A rather than dragging down your score.",
   },
   {
-    q: "What is the fastest way to improve my score before a campus placement GD?",
-    a: "Pick one topic, complete a 3-minute Standard session, read your three practice actions, and practise again. Compare attempts on the same topic, mode and rubric. Improvement varies; the sample scores on this page are illustrations, not measured student outcomes.",
+    q: "What is the fastest way to improve my score before a campus placement GD or interview?",
+    a: "Pick a curated topic or add your own, set a 2-to-15 minute round at Standard pressure, inspect your rewritten arguments and three practice actions, and practise again on the same rubric.",
   },
 ];
 
@@ -126,12 +126,13 @@ export function ArchitectureTrustFolio() {
             <div className="lg:col-span-4 rounded-3xl bg-canvas border border-stone p-6 flex flex-col justify-between gap-4">
               <div className="flex items-center justify-between text-xs font-mono uppercase tracking-wider text-ashen">
                 <span>DYNAMIC PANEL POSTURE</span>
-                <span>3 ROLES IN 1 ROOM</span>
+                <span>GD · 1-ON-1 · Q&amp;A</span>
               </div>
               <p className="font-sans text-xs sm:text-sm text-graphite leading-relaxed">
-                During a single 3- or 5-minute session, the panel shifts posture
-                based on your clarity—giving you space when your reasoning is
-                tight and stepping in when you drift.
+                Across a 2-to-15 minute session, group discussions pair a light
+                moderator with three distinct peers, while Interviews, Vivas,
+                Debates, and Presentations switch cleanly to tailored 1-on-1 or
+                protected-delivery formats.
               </p>
             </div>
           </div>

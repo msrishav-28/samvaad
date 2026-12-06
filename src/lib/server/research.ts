@@ -189,7 +189,7 @@ export async function processTopicResearch(
         ? topic.description
         : brief.summary.slice(0, 480);
 
-    await db
+    const { error: updateError } = await db
       .from("topics")
       .update({
         status: "ready",
@@ -199,6 +199,7 @@ export async function processTopicResearch(
         researched_at: new Date().toISOString(),
       })
       .eq("id", topicId);
+    databaseError(updateError);
   } catch (err) {
     await db
       .from("topics")

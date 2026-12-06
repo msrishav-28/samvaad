@@ -2,7 +2,7 @@
 
 [API and voice protocol](api.md) · [Database](database.md) · [Operations](operations.md)
 
-Samvaad exposes **one single canonical API surface** under `/api/*`. All additive capabilities (Render warmup, custom researched topics, resume/viva PDF ingestion, `120..900`s custom durations, mode-specific `V2_RUBRICS`, and real-time SSE streams) extend existing endpoints safely without breaking untouched `v2` UI screens. **No frontend UI files have been altered.**
+Samvaad exposes **one single canonical API surface** under `/api/*`. All additive capabilities (Render warmup, custom researched topics, resume/viva PDF ingestion, `120..900`s custom durations, mode-specific `V2_RUBRICS`, and real-time SSE streams) extend existing endpoints safely, and the product frontend (`src/components/product/*`) is aligned with this contract.
 
 All authenticated endpoints require a Supabase session cookie; all `POST` and `DELETE` endpoints enforce same-origin `Origin === APP_ORIGIN` checks and return `{ error: { code, message, retryable } }` on failure with `Cache-Control: private, no-store`.
 

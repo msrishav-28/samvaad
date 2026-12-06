@@ -46,9 +46,10 @@ export function ScorecardInspector() {
           <div className="lg:col-span-5">
             <p className="font-sans text-sm sm:text-base text-graphite leading-relaxed">
               Samvaad evaluates what you actually said and how you handled
-              pushback—grounding feedback in the evidence from your discussion
-              transcript. Click any dimension below to trace the exact moment in
-              the conversation.
+              pushback—grounding mode-specific rubric scores, N/A checks, silent
+              reviewer notes, and stronger phrasing rewrites in your transcript.
+              Click any dimension below to trace the exact moment in the
+              conversation.
             </p>
           </div>
         </div>

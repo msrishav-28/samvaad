@@ -18,6 +18,8 @@ const voiceErrors: Record<string, string> = {
   microphone_denied:
     "Microphone access is blocked. Allow it in your browser’s site settings and return to the microphone check.",
   at_capacity: "All practice rooms are busy. Please try again shortly.",
+  warming_timeout:
+    "The voice server took too long to wake up from idle. Wait a moment and try again.",
   autoplay_blocked:
     "Your browser blocked the panel’s audio. Allow audio for this site and try again.",
   mint_failed: "We couldn’t open your practice room. Please try again.",
@@ -25,6 +27,21 @@ const voiceErrors: Record<string, string> = {
     "The voice connection was interrupted. Check your connection before trying again.",
   call_rejected: "The panel couldn’t join this round. Please try again.",
 };
+const startButtonLabels = {
+  interview: "Start interview",
+  viva: "Start viva",
+  debate: "Start debate",
+  group_discussion: "Start discussion",
+  presentation: "Start presentation",
+} as const;
+const stagePartnerTags = {
+  interview: "1-on-1 AI interviewer · silent coach review",
+  viva: "1-on-1 AI oral examiner · silent reviewer",
+  debate: "1-on-1 researched AI opponent",
+  group_discussion: "AI moderator + three distinct peers",
+  presentation: "Attentive AI audience · delivery then Q&A",
+} as const;
+
 export default function LiveRoom({
   session,
   preview = false,
@@ -32,11 +49,18 @@ export default function LiveRoom({
   session: ProductSession;
   preview?: boolean;
 }) {
+  const mode = session.mode ?? "group_discussion";
   const [state, setState] = useState<
     "idle" | "connecting" | "active" | "ending" | "error"
   >(preview ? "active" : "idle");
   const [muted, setMuted] = useState(false);
   const [volume, setVolume] = useState(preview ? 0.35 : 0);
+  const [micVolume, setMicVolume] = useState(0);
+  const [warmingAttempt, setWarmingAttempt] = useState(0);
+  const [phase, setPhase] = useState<"delivery" | "qa">(
+    mode === "presentation" ? "delivery" : "qa",
+  );
+  const [phaseMessage, setPhaseMessage] = useState("");
   const [remaining, setRemaining] = useState(
     preview ? Math.min(222, session.durationSeconds) : session.durationSeconds,
   );
@@ -100,12 +124,24 @@ export default function LiveRoom({
       finishing.current = false;
     }
   }
+  function cancelConnection() {
+    if (hadAudio.current) {
+      void finish();
+      return;
+    }
+    generation.current += 1;
+    setWarmingAttempt(0);
+    setAttempted(false);
+    setState("idle");
+    void call.current?.stop().catch(() => {});
+  }
   async function start() {
     if (opening.current || recoverOnly || preview || attempted) return;
     setAttempted(true);
     opening.current = true;
     const run = ++generation.current;
     setState("connecting");
+    setWarmingAttempt(0);
     setError("");
     try {
       if (!mounted.current || run !== generation.current) return;
@@ -116,10 +152,15 @@ export default function LiveRoom({
         debug: false,
       });
       call.current = voice;
+      voice.on("warming", (info) => {
+        if (!mounted.current || run !== generation.current) return;
+        setWarmingAttempt(info.attempt);
+      });
       voice.on("call-start", (info) => {
         if (!mounted.current || run !== generation.current) return;
         hadAudio.current = true;
         setHasStarted(true);
+        setWarmingAttempt(0);
         deadline.current = performance.now() + info.remainingMilliseconds;
         setState("active");
       });
@@ -128,13 +169,30 @@ export default function LiveRoom({
         if (info.actor !== "student") setActiveActor(info.actor);
         setVoiceState(info.state);
       });
+      voice.on("phase", (info) => {
+        if (!mounted.current || run !== generation.current) return;
+        setPhase(info.phase);
+        setPhaseMessage(info.message);
+      });
       voice.on("volume-level", (level) => {
         if (mounted.current && run === generation.current)
           setVolume(Math.max(0, Math.min(1, level)));
       });
+      voice.on("mic-level", (level) => {
+        if (mounted.current && run === generation.current)
+          setMicVolume(Math.max(0, Math.min(1, level)));
+      });
       voice.on("error", (problem) => {
         if (!mounted.current || finishing.current || run !== generation.current)
           return;
+        if (
+          !hadAudio.current &&
+          ["microphone_denied", "at_capacity", "warming_timeout"].includes(
+            problem.code,
+          )
+        ) {
+          setAttempted(false);
+        }
         setError(
           voiceErrors[problem.code] ??
             "The connection could not complete. Please try again.",
@@ -178,7 +236,13 @@ export default function LiveRoom({
       }
     };
     const leaving = (event: BeforeUnloadEvent) => {
-      if (call.current?.getState() === "active") event.preventDefault();
+      const currentState = call.current?.getState();
+      if (
+        currentState === "active" ||
+        currentState === "connecting" ||
+        currentState === "ending"
+      )
+        event.preventDefault();
     };
     window.addEventListener("offline", offline);
     window.addEventListener("beforeunload", leaving);
@@ -206,19 +270,26 @@ export default function LiveRoom({
     // The timer is scoped to this mounted call; finish reads current refs.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state, preview]);
+  const orbVolume = Math.max(volume, muted ? 0 : micVolume * 0.65);
   const status =
     state === "active"
       ? volume > 0.04
         ? `${actorLabels[activeActor]} is speaking`
         : muted
           ? "Microphone muted"
-          : voiceState === "thinking"
-            ? `${actorLabels[activeActor]} is thinking`
-            : "Microphone active"
+          : micVolume > 0.06
+            ? "You are speaking"
+            : voiceState === "thinking"
+              ? `${actorLabels[activeActor]} is thinking`
+              : mode === "presentation" && phase === "delivery"
+                ? "Uninterrupted delivery · microphone active"
+                : "Microphone active"
       : state === "connecting"
-        ? "Connecting to your panel…"
+        ? warmingAttempt > 0
+          ? "Waking the voice server (~30–45s after idle)…"
+          : "Connecting to your panel…"
         : state === "ending"
-          ? "Ending your discussion…"
+          ? "Ending your round…"
           : state === "error"
             ? "Connection needs attention"
             : "Your room is ready";
@@ -227,8 +298,7 @@ export default function LiveRoom({
       <div className="live-topbar">
         <div>
           <span className="eyebrow">
-            {modeLabels[session.mode ?? "group_discussion"]} ·{" "}
-            {session.durationSeconds / 60} minutes
+            {modeLabels[mode]} · {session.durationSeconds / 60} minutes
           </span>
           <h1>{session.topic.title}</h1>
         </div>
@@ -242,25 +312,34 @@ export default function LiveRoom({
           :{(remaining % 60).toString().padStart(2, "0")}
         </span>
       </div>
-      <section className="voice-stage" aria-label="Discussion room">
-        <span className="tag">
-          {session.mode === "group_discussion"
-            ? "AI moderator + two peers"
-            : "AI practice partner"}
-        </span>
-        <QuietRoomOrb active={state === "active"} volume={volume} />
+      <section className="voice-stage" aria-label="Practice room">
+        <span className="tag">{stagePartnerTags[mode]}</span>
+        {mode === "presentation" && state === "active" && (
+          <p role="status" className="notice-panel">
+            {phase === "qa"
+              ? phaseMessage || "Delivery complete — audience Q&A is now open."
+              : "Delivery phase — first two-thirds of the clock are uninterrupted."}
+          </p>
+        )}
+        <QuietRoomOrb
+          active={state === "active"}
+          connecting={state === "connecting"}
+          volume={orbVolume}
+        />
         <p className="voice-state" role="status">
           {status}
         </p>
         <p className="voice-hint">
           {state === "active"
-            ? "Listen. Find your point. Take the floor."
-            : "No scores. No distractions. Just the discussion."}
+            ? mode === "presentation" && phase === "delivery"
+              ? "Focus on pace, structure, and signposting before Q&A opens."
+              : "Listen. Find your point. Take the floor."
+            : "No scores. No distractions. Just the conversation."}
         </p>
         {(state === "idle" || state === "connecting") && (
           <p className="voice-hint">
-            The voice service may take about a minute to wake after inactivity.
-            Your practice timer starts only when connected.
+            The voice service may take 30–60s to wake after inactivity. Your
+            practice timer starts only when connected.
           </p>
         )}
         {error && (
@@ -285,7 +364,7 @@ export default function LiveRoom({
           !recoverOnly &&
           !attempted && (
             <button className="button" onClick={() => void start()}>
-              Start discussion <span aria-hidden="true">↗</span>
+              {startButtonLabels[mode]} <span aria-hidden="true">↗</span>
             </button>
           )}
         {state === "active" && (
@@ -329,7 +408,10 @@ export default function LiveRoom({
           </button>
         )}
         {state === "connecting" && (
-          <button className="button secondary" onClick={() => void finish()}>
+          <button
+            className="button secondary"
+            onClick={() => cancelConnection()}
+          >
             Cancel connection
           </button>
         )}

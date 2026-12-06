@@ -1,5 +1,5 @@
 import { SessionScreen } from "@/components/product/session-screen";
-export const metadata = { title: "Discussion room" };
+export const metadata = { title: "Practice room" };
 export default async function Page({
   params,
 }: {

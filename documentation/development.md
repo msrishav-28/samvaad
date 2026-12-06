@@ -47,7 +47,7 @@ Keep `VOICE_RUNTIME_ENABLED=false` until the target database, gateway, credentia
 
 For isolated local UI review, set `UI_PREVIEW_ENABLED=true` and restart the web process. Open `/preview?screen=setup`. Other screen values are `check`, `live`, `processing`, `report`, `history`, `account`, and `auth`. `state=empty` shows empty history; `state=failed` or `state=expired` shows processing failures.
 
-Preview is visibly synthetic, does not establish voice connectivity, and never substitutes for real product API responses. Its setup remains a legacy group-discussion sample. Set the flag back to `false` before release; the route returns 404 when disabled.
+Preview is visibly synthetic, does not establish voice connectivity, and never substitutes for real product API responses. Its `setup` screen uses a synthetic group-discussion sample, while `check`, `live`, `processing`, and `report` accept `?mode=` and whole-minute `duration` parameters. Set the flag back to `false` before release; the route returns 404 when disabled.
 
 ## Commands
 

@@ -42,7 +42,7 @@ Your daily allowance appears when available. Created rounds count towards the da
 2. Allow the browser's microphone request.
 3. Speak a sentence during the four-second test and check that the bars respond.
 4. After the test reports success, select **Enter practice room**.
-5. Select **Start discussion** in the room to connect.
+5. Select the room's start button (**Start discussion**, **Start interview**, **Start viva**, **Start debate**, or **Start presentation**) to connect.
 
 The microphone test runs locally and does not save audio. It is separate from the voice session. A quiet or blocked input keeps room entry disabled until a successful test.
 
@@ -64,11 +64,12 @@ After the round, wait for **Read your scorecard**, or return through History. Pr
 
 The report contains:
 
-- Eight scores from 1 to 5: clarity, structure, relevance, evidence, counterargument handling, conciseness, composure, and closing.
-- An overall score out of 100 calculated from those eight scores.
+- Mode-specific rubric dimension scores from 1 to 5 (or **N/A** when an optional criterion was not tested in that round).
+- An overall score out of 100 calculated from the applicable scored dimensions.
 - Reasons and transcript quotes where reliable evidence is available.
+- **Stronger Ways to Say It** phrasing upgrades grounded in your own claims, and **Silent Reviewer Notes** on participation balance and pacing.
 - A strongest moment, an improvement opportunity, and exactly three practice actions.
-- The transcript available for that completed round.
+- The transcript available for that completed round, labelled by speaker/actor.
 
 Select a dimension to read its reason and available quote. A highlighted transcript turn helps locate that evidence. Scores use recognized words; they do not judge accent, pronunciation, emotion, or vocal confidence. Recognition can mishear speech, and a reliable quote is not available for every dimension.
 
@@ -78,7 +79,7 @@ If there is too little verified conversation, an interrupted connection, or inva
 
 Choose **Practise again** from a report to reuse its setup. Previous practice actions appear when the prior completed round belongs to your account and matches the selected mode and topic. These actions are shown as a practice reminder.
 
-History lists your rounds, including those still processing or needing attention. Filter the list or choose **Load more rounds**. A progress chart appears only after at least two compatible completed rounds share the same mode, topic, rubric, pressure, and duration.
+History lists your rounds, including those still processing or needing attention. Filter the list or choose **Load more rounds**. A comparable progress chart appears after at least two compatible completed rounds share the same mode, topic, and rubric (or falls back to recent completed rounds).
 
 ## Troubleshooting
 

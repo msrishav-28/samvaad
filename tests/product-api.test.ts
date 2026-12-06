@@ -49,3 +49,33 @@ it("sends the creation key and disables response caching", async () => {
     }),
   );
 });
+it("supports DELETE requests without body and FormData uploads without JSON content-type", async () => {
+  const fetchMock = vi
+    .fn()
+    .mockImplementation(() => Promise.resolve(Response.json({ value: 1 })));
+  vi.stubGlobal("fetch", fetchMock);
+
+  await productRequest("/api/documents/doc-1", schema, { method: "DELETE" });
+  expect(fetchMock).toHaveBeenNthCalledWith(
+    1,
+    "/api/documents/doc-1",
+    expect.objectContaining({
+      method: "DELETE",
+      body: undefined,
+      headers: {},
+    }),
+  );
+
+  const form = new FormData();
+  form.set("kind", "resume");
+  await productRequest("/api/documents", schema, { body: form });
+  expect(fetchMock).toHaveBeenNthCalledWith(
+    2,
+    "/api/documents",
+    expect.objectContaining({
+      method: "POST",
+      body: form,
+      headers: {},
+    }),
+  );
+});

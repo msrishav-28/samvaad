@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import { ApiError } from "./api";
 import { productRequest } from "./product-api";
@@ -16,7 +16,12 @@ export function useProductResource<T>(
     error: ApiError | null;
     loading: boolean;
     path: string | null;
-  }>({ data: null, error: null, loading: true, path: null });
+  }>({ data: null, error: null, loading: path !== null, path });
+  const schemaRef = useRef(schema);
+  const shouldPollRef = useRef(shouldPoll);
+  schemaRef.current = schema;
+  shouldPollRef.current = shouldPoll;
+
   useEffect(() => {
     if (!path) return;
     const controller = new AbortController();
@@ -24,7 +29,7 @@ export function useProductResource<T>(
     let transientFailures = 0;
     const load = async () => {
       try {
-        const data = await productRequest(path, schema, {
+        const data = await productRequest(path, schemaRef.current, {
           signal: controller.signal,
         });
         transientFailures = 0;
@@ -33,7 +38,7 @@ export function useProductResource<T>(
         if (
           poll &&
           !controller.signal.aborted &&
-          (!shouldPoll || shouldPoll(data))
+          (!shouldPollRef.current || shouldPollRef.current(data))
         )
           timer = setTimeout(load, poll);
       } catch (error) {
@@ -71,14 +76,123 @@ export function useProductResource<T>(
       controller.abort();
       clearTimeout(timer);
     };
-  }, [path, schema, attempt, poll, shouldPoll]);
+  }, [path, attempt, poll]);
+
+  if (!path) {
+    return {
+      data: null,
+      error: null,
+      loading: false,
+      retry: () => setAttempt((n) => n + 1),
+    };
+  }
+
   return {
     ...(state.path === path
       ? state
       : { data: null, error: null, loading: true }),
     retry: () => {
-      setState({ data: null, error: null, loading: true, path });
+      setState((previous) => ({
+        data: previous.path === path ? previous.data : null,
+        error: null,
+        loading: previous.path !== path || previous.data === null,
+        path,
+      }));
       setAttempt((n) => n + 1);
     },
   };
+}
+
+/**
+ * Subscribe to a canonical server-sent events stream (`/api/sessions/[id]/events` or `/api/jobs/[id]/events`),
+ * automatically reconnecting on 55s stream timeout and stopping cleanly on `done`.
+ */
+export function useEventStream<T>(
+  path: string | null,
+  schema: z.ZodType<T>,
+  enabled = true,
+  onEvent?: (data: T, terminal: boolean) => void,
+) {
+  const [state, setState] = useState<{
+    data: T | null;
+    done: boolean;
+    error: string | null;
+    path: string | null;
+  }>({ data: null, done: false, error: null, path });
+  const [reconnectKey, setReconnectKey] = useState(0);
+  const schemaRef = useRef(schema);
+  const onEventRef = useRef(onEvent);
+
+  useEffect(() => {
+    schemaRef.current = schema;
+    onEventRef.current = onEvent;
+  }, [schema, onEvent]);
+
+  useEffect(() => {
+    if (!path || !enabled || typeof EventSource === "undefined") return;
+    let closed = false;
+    const source = new EventSource(path);
+
+    const handlePayload = (raw: string, terminal: boolean) => {
+      if (closed) return;
+      try {
+        const parsed = schemaRef.current.safeParse(JSON.parse(raw));
+        if (!parsed.success) return;
+        setState({
+          data: parsed.data,
+          done: terminal,
+          error: null,
+          path,
+        });
+        onEventRef.current?.(parsed.data, terminal);
+        if (terminal) {
+          closed = true;
+          source.close();
+        }
+      } catch {
+        /* Ignore malformed event payload safely. */
+      }
+    };
+
+    source.addEventListener("update", (event) => {
+      handlePayload((event as MessageEvent<string>).data, false);
+    });
+    source.addEventListener("done", (event) => {
+      handlePayload((event as MessageEvent<string>).data, true);
+    });
+    source.addEventListener("timeout", () => {
+      if (closed) return;
+      closed = true;
+      source.close();
+      setReconnectKey((n) => n + 1);
+    });
+    source.addEventListener("error", (event) => {
+      if (closed) return;
+      const raw = (event as MessageEvent<string>).data;
+      let msg = "Live progress stream disconnected.";
+      try {
+        const body = JSON.parse(raw) as { message?: string };
+        if (body.message) msg = body.message;
+      } catch {
+        /* Browser EventSource native error without JSON data. */
+      }
+      closed = true;
+      source.close();
+      setState((prev) => ({
+        data: prev.path === path ? prev.data : null,
+        done: false,
+        error: msg,
+        path,
+      }));
+    });
+
+    return () => {
+      closed = true;
+      source.close();
+    };
+  }, [path, enabled, reconnectKey]);
+
+  return state.path === path
+    ? state
+    : { data: null, done: false, error: null, path };
 }

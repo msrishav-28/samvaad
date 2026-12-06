@@ -348,37 +348,3 @@ export const PRACTICE_ACTIONS = [
       'Your recovery at 00:56 ("Fair pushback. They do not build fundamentals if...") was your highest-leverage habit. Repeat this exact 3-minute topic at Intense difficulty to test whether you hold that pivot under a 15-second interruption threshold.',
   },
 ];
-
-export const VOICE_TONE_SPECIMENS = [
-  {
-    moment: "Before session",
-    line: "Pick a topic. We will make it uncomfortable in a useful way.",
-    intent: "Sets calm expectation of productive friction.",
-  },
-  {
-    moment: "During challenge",
-    line: "That is a claim. What evidence supports it?",
-    intent: "Separates assertion from proof without personal judgment.",
-  },
-  {
-    moment: "If user rambles",
-    line: "Let me stop you there. What is your core point?",
-    intent:
-      "The signature interruption—trains concise recovery under time pressure.",
-  },
-  {
-    moment: "After strong point",
-    line: "That was clear. Push it further.",
-    intent: "Supporter role reinforces structural clarity and tests depth.",
-  },
-  {
-    moment: "After session",
-    line: "You held your position better than you think. Here is where you lost structure.",
-    intent: "Honest, grounded debrief anchored to the verbatim transcript.",
-  },
-  {
-    moment: "If score is low",
-    line: "This is a starting point, not a verdict. Here are the three things to fix first.",
-    intent: 'Never uses harsh labels like "wrong", "bad", or "you failed".',
-  },
-];

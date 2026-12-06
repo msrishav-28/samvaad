@@ -257,5 +257,3 @@ export function HeroInterruptionDemo() {
     </div>
   );
 }
-
-export const HeroKineticInterruptionLoop = HeroInterruptionDemo;

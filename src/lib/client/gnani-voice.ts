@@ -12,7 +12,10 @@ type Events = {
   "call-start": { deadline: string; remainingMilliseconds: number };
   "call-end": { reason: string };
   "volume-level": number;
+  "mic-level": number;
   state: { state: "listening" | "thinking" | "speaking"; actor: Actor };
+  phase: { phase: "delivery" | "qa"; message: string };
+  warming: { attempt: number };
   error: { code: string };
 };
 // Allow four seconds of upload jitter without retaining an unbounded microphone queue.
@@ -36,7 +39,9 @@ export class GnaniVoice {
   private outputMuted = false;
   private abort: AbortController | null = null;
   private endWaiter: (() => void) | null = null;
+  private endTimer: ReturnType<typeof setTimeout> | null = null;
   private flushWaiter: (() => void) | null = null;
+  private flushTimer: ReturnType<typeof setTimeout> | null = null;
   private keepalive: ReturnType<typeof setInterval> | null = null;
   constructor(private options: { sessionUrl: string; debug?: boolean }) {}
   on<K extends keyof Events>(name: K, listener: (value: Events[K]) => void) {
@@ -50,6 +55,7 @@ export class GnaniVoice {
   }
   setMuted(value: boolean) {
     this.muted = value;
+    if (value) this.emit("mic-level", 0);
     this.stream?.getAudioTracks().forEach((track) => {
       track.enabled = !value;
     });
@@ -67,7 +73,7 @@ export class GnaniVoice {
     this.worklet = new AudioWorkletNode(audio, "gnani-capture");
     this.worklet.port.onmessage = ({
       data,
-    }: MessageEvent<Uint8Array | { type: string }>) => {
+    }: MessageEvent<Uint8Array | { type?: string; rms?: number }>) => {
       if (data instanceof Uint8Array) {
         // Drain capture during connection warmup, but transmit only the active round.
         if (this.state !== "active" && this.state !== "ending") return;
@@ -80,7 +86,13 @@ export class GnaniVoice {
           return;
         }
         socket.send(this.muted ? new Uint8Array(1024) : data);
-      } else if (data.type === "flushed") this.flushWaiter?.();
+      } else if (data && typeof data === "object") {
+        if (data.type === "rms" && typeof data.rms === "number") {
+          this.emit("mic-level", this.muted ? 0 : Math.min(1, data.rms * 5));
+        } else if (data.type === "flushed") {
+          this.flushWaiter?.();
+        }
+      }
     };
     this.source.connect(this.worklet);
     this.worklet.connect(audio.destination);
@@ -111,6 +123,7 @@ export class GnaniVoice {
       if (run !== this.generation) return;
       this.prepareCapture(audio, media);
       const warmupDeadline = performance.now() + 90000;
+      let warmupAttempt = 0;
       const getGrant = async (): Promise<
         ReturnType<typeof speechGrantSchema.parse>
       > => {
@@ -129,6 +142,8 @@ export class GnaniVoice {
             this.abort!.signal.aborted
           )
             throw error;
+          warmupAttempt += 1;
+          this.emit("warming", { attempt: warmupAttempt });
           await new Promise<void>((resolve, reject) => {
             const signal = this.abort!.signal;
             const cancelled = () => {
@@ -203,11 +218,16 @@ export class GnaniVoice {
               this.audioGeneration = message.generation;
               this.play(message.pcm);
             } else if (message.type === "state") this.emit("state", message);
-            else if (message.type === "ended") {
+            else if (message.type === "phase") {
+              this.emit("phase", {
+                phase: message.phase,
+                message: message.message,
+              });
+            } else if (message.type === "ended") {
               this.state = "ended";
               this.endWaiter?.();
               void this.cleanup();
-              this.emit("call-end", { reason: "completed" });
+              this.emit("call-end", { reason: message.reason });
             } else if (message.type === "error") {
               clearTimeout(timer);
               reject(new Error("Voice failed"));
@@ -236,11 +256,20 @@ export class GnaniVoice {
       });
     } catch (cause) {
       if (run !== this.generation) return;
-      this.fail(
+      const mapped =
         cause instanceof DOMException && cause.name === "NotAllowedError"
           ? "microphone_denied"
-          : "connect_failed",
-      );
+          : cause instanceof ApiError
+            ? cause.code === "VOICE_AT_CAPACITY"
+              ? "at_capacity"
+              : cause.code === "VOICE_WARMING"
+                ? "warming_timeout"
+                : cause.code === "UNAUTHENTICATED" ||
+                    cause.code === "VERIFY_EMAIL"
+                  ? "mint_failed"
+                  : "connect_failed"
+            : "connect_failed";
+      this.fail(mapped);
       throw new Error("Voice connection failed");
     }
   }
@@ -304,9 +333,13 @@ export class GnaniVoice {
       this.state = "ending";
       if (this.worklet)
         await new Promise<void>((resolve) => {
-          const timer = setTimeout(resolve, 250);
+          this.flushTimer = setTimeout(() => {
+            this.flushTimer = null;
+            resolve();
+          }, 250);
           this.flushWaiter = () => {
-            clearTimeout(timer);
+            if (this.flushTimer) clearTimeout(this.flushTimer);
+            this.flushTimer = null;
             resolve();
           };
           this.worklet!.port.postMessage({ type: "flush" });
@@ -318,9 +351,13 @@ export class GnaniVoice {
       this.clearPlayback();
       await new Promise<void>((resolve) => {
         // Leave time for the bounded hosted queue, provider finals and durable writes.
-        const timer = setTimeout(resolve, 45000);
+        this.endTimer = setTimeout(() => {
+          this.endTimer = null;
+          resolve();
+        }, 45000);
         this.endWaiter = () => {
-          clearTimeout(timer);
+          if (this.endTimer) clearTimeout(this.endTimer);
+          this.endTimer = null;
           resolve();
         };
         this.send({ type: "end" });
@@ -333,6 +370,12 @@ export class GnaniVoice {
   private async cleanup() {
     if (this.keepalive) clearInterval(this.keepalive);
     this.keepalive = null;
+    if (this.flushTimer) clearTimeout(this.flushTimer);
+    this.flushTimer = null;
+    this.flushWaiter = null;
+    if (this.endTimer) clearTimeout(this.endTimer);
+    this.endTimer = null;
+    this.endWaiter = null;
     this.abort?.abort();
     this.clearPlayback();
     this.socket?.close();

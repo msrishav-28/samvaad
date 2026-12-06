@@ -1,8 +1,18 @@
 import { z } from "zod";
-import { topicSchema } from "./product-contracts";
-import { durationSecondsSchema, type Difficulty } from "./domain/samvaad";
+import {
+  customTopicSchema,
+  documentItemSchema,
+  gatewayWarmupSchema,
+  topicSchema,
+} from "./product-contracts";
+import {
+  durationSecondsSchema,
+  type Difficulty,
+  type SessionContext,
+} from "./domain/samvaad";
 import {
   practiceModeSchema as modeSchema,
+  type InterviewTrack,
   type PracticeMode,
 } from "./domain/practice-mode";
 
@@ -16,23 +26,19 @@ export const modeLabels: Record<PracticeMode, string> = {
   presentation: "Presentation",
 };
 export const modeDescriptions: Record<PracticeMode, string> = {
-  interview: "Explain your experience and respond to follow-up questions.",
-  viva: "Defend your understanding through focused oral questions.",
-  debate: "Make a case and respond to a competing argument.",
-  group_discussion: "Practise contributing and responding with one AI partner.",
-  presentation: "Deliver your opening, then take questions.",
+  interview:
+    "1-on-1 interview tailored to your target role and resume, or a general interview goal.",
+  viva: "1-on-1 oral defense testing first principles on your topic and optional study PDF.",
+  debate: "1-on-1 structured clash against a researched AI opponent.",
+  group_discussion:
+    "Join a light moderator and three distinct AI peers with silent coaching.",
+  presentation:
+    "Deliver uninterrupted for two thirds of the round, then handle live audience Q&A.",
 };
 export const practiceOptionsSchema = z
   .object({
     contractVersion: z.union([z.literal(1), z.literal(2)]),
-    gateway: z
-      .object({
-        enabled: z.boolean(),
-        ready: z.boolean(),
-        stage: z.enum(["disabled", "warming_gateway", "ready"]),
-        estimatedSeconds: z.number().int().nonnegative(),
-      })
-      .optional(),
+    gateway: gatewayWarmupSchema.optional(),
     presetDurations: z.array(durationSecondsSchema).optional(),
     durationRange: z
       .object({
@@ -41,6 +47,8 @@ export const practiceOptionsSchema = z
         step: z.literal(60),
       })
       .optional(),
+    customTopics: z.array(customTopicSchema).optional(),
+    documents: z.array(documentItemSchema).optional(),
     modes: z
       .array(
         z.object({
@@ -109,9 +117,27 @@ export function createPracticeBody(
   topicId: string,
   difficulty: Difficulty,
   durationSeconds: number,
+  extras?: {
+    interviewTrack?: InterviewTrack;
+    documentId?: string;
+    sessionContext?: SessionContext;
+    rubricTier?: "v1" | "v2";
+  },
 ) {
   if (version === 1 && mode !== "group_discussion")
     throw new Error("Unsupported practice mode");
   const legacy = { topicId, difficulty, durationSeconds };
-  return version === 1 ? legacy : { ...legacy, mode };
+  if (version === 1) return legacy;
+  return {
+    ...legacy,
+    mode,
+    ...(extras?.interviewTrack
+      ? { interviewTrack: extras.interviewTrack }
+      : {}),
+    ...(extras?.documentId ? { documentId: extras.documentId } : {}),
+    ...(extras?.sessionContext && Object.keys(extras.sessionContext).length
+      ? { sessionContext: extras.sessionContext }
+      : {}),
+    ...(extras?.rubricTier ? { rubricTier: extras.rubricTier } : {}),
+  };
 }

@@ -2,8 +2,14 @@
 import Link from "next/link";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { z } from "zod";
 import { request, errorText } from "@/lib/client/api";
+import { productRequest } from "@/lib/client/product-api";
+import { useProductResource } from "@/lib/client/use-product-resource";
+import { documentsListSchema } from "@/lib/product-contracts";
 import { PageHeading } from "./shared";
+
+const documentDeleteSchema = z.object({ deleted: z.boolean() });
 
 export function Account({
   email,
@@ -16,7 +22,27 @@ export function Account({
 }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const documents = useProductResource(
+    preview ? null : "/api/documents",
+    documentsListSchema,
+  );
   const router = useRouter();
+  async function deleteDocument(id: string) {
+    if (preview || deletingId) return;
+    setDeletingId(id);
+    setMessage("");
+    try {
+      await productRequest(`/api/documents/${id}`, documentDeleteSchema, {
+        method: "DELETE",
+      });
+      documents.retry();
+    } catch (error) {
+      setMessage(errorText(error));
+    } finally {
+      setDeletingId(null);
+    }
+  }
   return (
     <main id="main" tabIndex={-1} className="product-main account-main">
       <PageHeading eyebrow="Your account" title="Your room. Your controls.">
@@ -62,6 +88,49 @@ export function Account({
           </p>
         </section>
       </div>
+      {!preview && (
+        <section className="account-panel mb-8">
+          <span className="tag">Saved PDFs</span>
+          <h2>Your uploaded resumes &amp; viva materials.</h2>
+          {documents.loading && !documents.data ? (
+            <p className="text-sm text-graphite mt-2">Loading saved PDFs…</p>
+          ) : documents.error && !documents.data ? (
+            <p className="text-sm text-graphite mt-2">
+              {documents.error.message}
+            </p>
+          ) : documents.data?.documents.length ? (
+            <ul className="mt-4 flex flex-col gap-3">
+              {documents.data.documents.map((doc) => (
+                <li
+                  key={doc.id}
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-stone bg-canvas p-3"
+                >
+                  <div>
+                    <p className="font-medium text-sm">{doc.filename}</p>
+                    <p className="text-xs font-mono text-graphite">
+                      {doc.kind === "resume" ? "Resume PDF" : "Viva PDF"} ·{" "}
+                      {doc.status}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    className="button secondary"
+                    disabled={deletingId === doc.id}
+                    onClick={() => void deleteDocument(doc.id)}
+                  >
+                    {deletingId === doc.id ? "Removing…" : "Remove PDF"}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-sm text-graphite mt-2">
+              No PDFs uploaded yet. Upload a resume in Interview mode or study
+              notes in Viva mode.
+            </p>
+          )}
+        </section>
+      )}
       <button
         className="button"
         disabled={busy || preview}

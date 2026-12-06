@@ -2,6 +2,7 @@ import { z } from "zod";
 import {
   argumentPolishSchema,
   difficultySchema,
+  documentSummarySchema,
   durationSecondsSchema,
   observerNotesSchema,
   scorecardModelSchema,
@@ -28,7 +29,56 @@ export const customTopicSchema = topicSchema.extend({
   researchBrief: topicBriefSchema.nullable(),
   researchError: z.string().nullable(),
 });
+export type CustomTopic = z.infer<typeof customTopicSchema>;
+
+export const documentItemSchema = z.object({
+  id: z.uuid(),
+  kind: z.enum(["resume", "viva_material"]),
+  filename: z.string(),
+  mimeType: z.enum(["application/pdf", "text/plain"]),
+  byteSize: z.number().int().nonnegative(),
+  status: z.enum(["uploaded", "extracting", "ready", "failed", "deleted"]),
+  pageCount: z.number().int().nullable(),
+  structuredSummary: documentSummarySchema.nullable(),
+  errorMessage: z.string().nullable(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+export type ProductDocument = z.infer<typeof documentItemSchema>;
+
+export const jobItemSchema = z.object({
+  id: z.uuid(),
+  jobType: z.enum(["topic_research", "document_extract", "session_review"]),
+  targetId: z.uuid(),
+  status: z.enum(["queued", "running", "completed", "failed"]),
+  stage: z.string(),
+  progressMessage: z.string(),
+  attempts: z.number().int(),
+  maxAttempts: z.number().int(),
+  errorCode: z.string().nullable(),
+  errorMessage: z.string().nullable(),
+  createdAt: z.string(),
+  startedAt: z.string().nullable(),
+  completedAt: z.string().nullable(),
+  updatedAt: z.string(),
+});
+export type ProductJob = z.infer<typeof jobItemSchema>;
+
+export const gatewayWarmupSchema = z.object({
+  enabled: z.boolean(),
+  ready: z.boolean(),
+  stage: z.enum(["disabled", "warming_gateway", "ready"]),
+  estimatedSeconds: z.number().int().nonnegative(),
+});
+export type GatewayWarmup = z.infer<typeof gatewayWarmupSchema>;
+
 export const topicsSchema = z.object({ topics: z.array(topicSchema).max(5) });
+export const customTopicsListSchema = z.object({
+  topics: z.array(customTopicSchema),
+});
+export const documentsListSchema = z.object({
+  documents: z.array(documentItemSchema),
+});
 export type Topic = z.infer<typeof topicSchema>;
 
 export const summarySchema = z.object({

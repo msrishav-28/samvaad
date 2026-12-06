@@ -24,7 +24,7 @@ export function productHref(path: string, preview = false) {
               ? "history"
               : path.startsWith("/account")
                 ? "account"
-                : "dashboard";
+                : "setup";
   const query = path.split("?")[1];
   return `/preview?screen=${screen}${query ? `&${query}` : ""}`;
 }
@@ -33,8 +33,29 @@ export function setupQuery(session: {
   difficulty: string;
   durationSeconds: number;
   mode?: string;
+  interviewTrack?: string | null;
+  documentId?: string | null;
+  sessionContext?: Record<string, string | undefined> | null;
 }) {
-  return `topic=${session.topic.id}&difficulty=${session.difficulty}&duration=${session.durationSeconds}&mode=${session.mode ?? "group_discussion"}`;
+  const params = new URLSearchParams({
+    topic: session.topic.id,
+    difficulty: session.difficulty,
+    duration: String(session.durationSeconds),
+    mode: session.mode ?? "group_discussion",
+  });
+  if (session.interviewTrack) params.set("track", session.interviewTrack);
+  if (session.documentId) params.set("documentId", session.documentId);
+  if (session.sessionContext?.targetRole)
+    params.set("targetRole", session.sessionContext.targetRole);
+  if (session.sessionContext?.companyContext)
+    params.set("companyContext", session.sessionContext.companyContext);
+  if (session.sessionContext?.interviewPurpose)
+    params.set("interviewPurpose", session.sessionContext.interviewPurpose);
+  if (session.sessionContext?.stance)
+    params.set("stance", session.sessionContext.stance);
+  if (session.sessionContext?.audience)
+    params.set("audience", session.sessionContext.audience);
+  return params.toString();
 }
 export function PageHeading({
   eyebrow,
@@ -70,7 +91,7 @@ export function BusyState({
 export function ErrorPanel({
   error,
   retry,
-  back = "/dashboard",
+  back = "/practice",
 }: {
   error: ApiError;
   retry?: () => void;
@@ -117,7 +138,7 @@ export function ErrorPanel({
           href={error.code === "RATE_LIMITED" ? "/history" : back}
         >
           {" "}
-          {error.code === "RATE_LIMITED"
+          {error.code === "RATE_LIMITED" || back === "/history"
             ? "View your history"
             : "Back to practice"}{" "}
           <span aria-hidden="true">↗</span>
@@ -126,6 +147,14 @@ export function ErrorPanel({
     </section>
   );
 }
+export const modeShortLabels = {
+  interview: "Interview",
+  viva: "Viva",
+  debate: "Debate",
+  group_discussion: "Group discussion",
+  presentation: "Presentation",
+} as const;
+
 export function SessionRows({
   sessions,
   preview = false,
@@ -135,49 +164,56 @@ export function SessionRows({
 }) {
   return (
     <ul className="session-list">
-      {sessions.map((session) => (
-        <li key={session.id}>
-          <div className="session-date">
-            <span>
-              {new Date(session.createdAt).toLocaleDateString("en-GB", {
-                day: "2-digit",
-                month: "short",
-                timeZone: "UTC",
-              })}
-            </span>
-            <small>
-              {session.durationSeconds / 60} min ·{" "}
-              {difficultyLabels[session.difficulty]}
-            </small>
-          </div>
-          <Link
-            href={productHref(sessionHref(session), preview)}
-            className="session-title"
-          >
-            {session.topic.title}
-            <span>{statusLabels[session.status]}</span>
-          </Link>
-          <div className="session-score">
-            {session.status === "completed" && session.overallScore !== null ? (
-              <>
-                {session.overallScore}
-                <small>/100</small>
-              </>
-            ) : (
-              <span className="session-status">
-                {statusLabels[session.status]}
+      {sessions.map((session) => {
+        const modeText = session.mode
+          ? `${modeShortLabels[session.mode]}${session.interviewTrack ? ` (${session.interviewTrack})` : ""} · `
+          : "";
+        return (
+          <li key={session.id}>
+            <div className="session-date">
+              <span>
+                {new Date(session.createdAt).toLocaleDateString("en-GB", {
+                  day: "2-digit",
+                  month: "short",
+                  timeZone: "UTC",
+                })}
               </span>
-            )}
-          </div>
-          <Link
-            className="round-link"
-            aria-label={`Open session: ${session.topic.title}`}
-            href={productHref(sessionHref(session), preview)}
-          >
-            ↗
-          </Link>
-        </li>
-      ))}
+              <small>
+                {modeText}
+                {session.durationSeconds / 60} min ·{" "}
+                {difficultyLabels[session.difficulty]}
+              </small>
+            </div>
+            <Link
+              href={productHref(sessionHref(session), preview)}
+              className="session-title"
+            >
+              {session.topic.title}
+              <span>{statusLabels[session.status]}</span>
+            </Link>
+            <div className="session-score">
+              {session.status === "completed" &&
+              session.overallScore !== null ? (
+                <>
+                  {session.overallScore}
+                  <small>/100</small>
+                </>
+              ) : (
+                <span className="session-status">
+                  {statusLabels[session.status]}
+                </span>
+              )}
+            </div>
+            <Link
+              className="round-link"
+              aria-label={`Open session: ${session.topic.title}`}
+              href={productHref(sessionHref(session), preview)}
+            >
+              ↗
+            </Link>
+          </li>
+        );
+      })}
     </ul>
   );
 }
@@ -191,7 +227,7 @@ export function EmptyHistory({ preview = false }: { preview?: boolean }) {
         <h2>Your first round starts here.</h2>
         <p>
           Choose a topic and speak your mind. Your scorecard will appear here
-          after the discussion.
+          after your first round.
         </p>
         <Link className="button" href={productHref("/practice", preview)}>
           Choose a topic <span aria-hidden="true">↗</span>

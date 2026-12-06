@@ -42,11 +42,14 @@ export default function Privacy() {
 
         <h2>What we keep</h2>
         <p>
-          Supabase holds your account, session settings, transcript, eight
-          dimension scores, strongest and weakest moment, and three practice
-          actions. Samvaad buffers audio temporarily in memory while streaming;
-          it does not persist or replay raw audio, and there is no recording
-          library.
+          Supabase holds your account, session settings, transcript,
+          mode-specific rubric dimension scores, silent reviewer notes,
+          strengthened argument suggestions, strongest and weakest moment, and
+          three practice actions—plus any custom topics or PDFs (resumes and
+          viva study material) you choose to upload and save. You can remove
+          saved PDFs any time from Practice Setup or Account. Samvaad buffers
+          audio temporarily in memory while streaming; it does not persist or
+          replay raw audio, and there is no recording library.
         </p>
 
         <h2>What we do not do</h2>

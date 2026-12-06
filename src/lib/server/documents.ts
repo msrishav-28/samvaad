@@ -353,7 +353,7 @@ export async function processDocumentExtraction(
     );
 
     const summary = await summarizeDocumentText(doc.kind, text);
-    await db
+    const readyQuery = db
       .from("documents")
       .update({
         status: "ready",
@@ -362,12 +362,17 @@ export async function processDocumentExtraction(
         updated_at: new Date().toISOString(),
       })
       .eq("id", docId);
+    const { error: updateError } = await ("neq" in readyQuery &&
+    typeof readyQuery.neq === "function"
+      ? readyQuery.neq("status", "deleted")
+      : readyQuery);
+    databaseError(updateError);
   } catch (err) {
     const message =
       err instanceof AppError && err.code === "DOCUMENT_EMPTY"
         ? "Could not read enough text from this PDF. Upload a text-based PDF or .txt file."
         : "Could not process this document right now. Please try again.";
-    await db
+    const failQuery = db
       .from("documents")
       .update({
         status: "failed",
@@ -375,6 +380,9 @@ export async function processDocumentExtraction(
         updated_at: new Date().toISOString(),
       })
       .eq("id", docId);
+    await ("neq" in failQuery && typeof failQuery.neq === "function"
+      ? failQuery.neq("status", "deleted")
+      : failQuery);
     throw err;
   }
 }
@@ -418,7 +426,15 @@ export async function deleteOwnedDocument(userId: string, docId: string) {
   databaseError(error);
   if (!data) fail("SESSION_NOT_FOUND", 404);
 
-  await admin().storage.from(DOCUMENT_BUCKET).remove([data.storage_path]);
+  const removeRes = await admin()
+    .storage.from(DOCUMENT_BUCKET)
+    .remove([data.storage_path]);
+  if (
+    removeRes?.error &&
+    !removeRes.error.message?.toLowerCase().includes("not found")
+  ) {
+    fail("SERVICE_UNAVAILABLE", 503);
+  }
   const now = new Date().toISOString();
   const updated = await db
     .from("documents")

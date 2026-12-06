@@ -1,13 +1,52 @@
 "use client";
 import Link from "next/link";
 import { useState } from "react";
-import {
-  SCORE_DIMENSIONS,
-  DIMENSION_GUIDE,
-  type ScoreDimension,
-} from "@/lib/domain/samvaad";
+import { DIMENSION_GUIDE, type ScoreDimension } from "@/lib/domain/samvaad";
+import { V2_RUBRICS } from "@/lib/domain/practice-mode";
+import { modeLabels } from "@/lib/practice-contracts";
 import { difficultyLabels, type ProductSession } from "@/lib/product-contracts";
-import { productHref } from "./shared";
+import { actorLabels } from "@/lib/voice/protocol";
+import { productHref, setupQuery } from "./shared";
+
+function normaliseLoose(value: string) {
+  return value
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase()
+    .replace(/[“”‘’]/g, "'")
+    .replace(/[.,!?;:()"'-]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function dimensionMeta(
+  key: string,
+  rubricVersion?: string,
+  explicitLabel?: string,
+): { label: string; description: string } {
+  if (rubricVersion && rubricVersion in V2_RUBRICS) {
+    const found = V2_RUBRICS[rubricVersion as keyof typeof V2_RUBRICS].find(
+      (item) => item.key === key,
+    );
+    if (found) {
+      return {
+        label: explicitLabel ?? found.label,
+        description: found.description,
+      };
+    }
+  }
+  if (key in DIMENSION_GUIDE) {
+    const legacy = DIMENSION_GUIDE[key as ScoreDimension];
+    return {
+      label: explicitLabel ?? `${legacy.label}?`,
+      description: legacy.description,
+    };
+  }
+  return {
+    label: explicitLabel ?? key.replaceAll("_", " "),
+    description: "",
+  };
+}
 
 export function Scorecard({
   session,
@@ -16,20 +55,45 @@ export function Scorecard({
   session: ProductSession;
   preview?: boolean;
 }) {
-  const [selected, setSelected] = useState<ScoreDimension>("clarity");
   const result = session.scorecard;
+  const [selectedKey, setSelectedKey] = useState<string>(
+    () => result?.dimensions[0]?.dimension ?? "clarity",
+  );
   if (!result || !session.transcript) return null;
-  const dimension = result.dimensions.find(
-    (item) => item.dimension === selected,
-  )!;
+
+  const dimension =
+    result.dimensions.find((item) => item.dimension === selectedKey) ??
+    result.dimensions[0];
+  if (!dimension) return null;
+
+  const activeKey = dimension.dimension;
   const quote = dimension.evidenceQuote;
+  const looseQuote = quote ? normaliseLoose(quote) : "";
   const matches = quote
-    ? session.transcript.turns.flatMap((turn, index) =>
-        turn.speaker === "user" && turn.text.includes(quote) ? [index] : [],
-      )
+    ? session.transcript.turns.flatMap((turn, index) => {
+        if (turn.speaker !== "user") return [];
+        if (
+          turn.text.includes(quote) ||
+          (looseQuote.length >= 6 &&
+            normaliseLoose(turn.text).includes(looseQuote))
+        )
+          return [index];
+        return [];
+      })
     : [];
   const referenced = matches.length === 1 ? matches[0] : null;
-  const again = `/practice?topic=${session.topic.id}&difficulty=${session.difficulty}&duration=${session.durationSeconds}&mode=${session.mode ?? "group_discussion"}&from=${session.id}`;
+  const scoredDimensions = result.dimensions.filter((d) => !d.notApplicable);
+  const argumentPolishes =
+    session.argumentPolishes ?? result.argumentPolishes ?? [];
+  const observerNotes = session.observerNotes ?? result.observerNotes ?? null;
+  const mode = session.mode ?? "group_discussion";
+  const again = `/practice?${setupQuery(session)}&from=${session.id}`;
+  const selectedMeta = dimensionMeta(
+    activeKey,
+    session.rubricVersion,
+    dimension.label,
+  );
+
   return (
     <main id="main" tabIndex={-1} className="product-main report-main">
       <section className="rounded-3xl bg-manilla border border-stone p-6 sm:p-8 mb-8 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
@@ -38,15 +102,16 @@ export function Scorecard({
             <span className="bg-ink text-paper px-2.5 py-1 rounded mr-2">
               Session completed
             </span>
-            {difficultyLabels[session.difficulty]} ·{" "}
+            {modeLabels[mode]} · {difficultyLabels[session.difficulty]} ·{" "}
             {session.durationSeconds / 60} min · English
           </p>
           <h1 className="font-serif text-2xl sm:text-4xl font-bold">
             {session.topic.title}
           </h1>
           <p className="text-sm text-graphite max-w-2xl">
-            Explore the eight dimensions and the evidence behind them. Take your
-            three practice actions into another attempt.
+            Explore the {result.dimensions.length} rubric dimensions and the
+            grounded evidence behind them. Take your three practice actions into
+            your next round.
           </p>
           <div className="flex flex-wrap gap-3 pt-2">
             <Link className="button" href={productHref(again, preview)}>
@@ -69,46 +134,58 @@ export function Scorecard({
             <span className="text-xl font-normal text-ashen">/100</span>
           </p>
           <p className="text-xs text-graphite">
-            Calculated from eight dimensions
+            Calculated from {scoredDimensions.length} scored dimension
+            {scoredDimensions.length === 1 ? "" : "s"}
           </p>
         </div>
       </section>
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
         <div className="lg:col-span-7 min-w-0 flex flex-col gap-6">
           <section
-            aria-label="Eight scored dimensions"
+            aria-label={`${result.dimensions.length} scored dimensions`}
             className="grid grid-cols-1 sm:grid-cols-2 gap-3.5"
           >
-            {SCORE_DIMENSIONS.map((name) => {
-              const item = result.dimensions.find((d) => d.dimension === name)!;
+            {result.dimensions.map((item) => {
+              const meta = dimensionMeta(
+                item.dimension,
+                session.rubricVersion,
+                item.label,
+              );
+              const isSelected = activeKey === item.dimension;
               return (
                 <button
-                  key={name}
+                  key={item.dimension}
                   type="button"
-                  aria-pressed={selected === name}
+                  aria-pressed={isSelected}
                   aria-controls="dimension-evidence"
-                  onClick={() => setSelected(name)}
-                  className={`rounded-2xl p-5 border text-left ${selected === name ? "bg-paper border-ink ring-1 ring-ink" : "bg-paper/75 border-stone hover:bg-paper"}`}
+                  onClick={() => setSelectedKey(item.dimension)}
+                  className={`rounded-2xl p-5 border text-left ${isSelected ? "bg-paper border-ink ring-1 ring-ink" : "bg-paper/75 border-stone hover:bg-paper"} ${item.notApplicable ? "opacity-80" : ""}`}
                 >
                   <span className="flex justify-between gap-2">
                     <span className="font-serif text-base font-semibold capitalize">
-                      {name.replaceAll("_", " ")}
+                      {item.dimension.replaceAll("_", " ")}
                     </span>
                     <span className="rounded-md bg-manilla px-2 py-1 font-mono text-xs whitespace-nowrap">
-                      {item.score} / 5
+                      {item.notApplicable ? "N/A" : `${item.score} / 5`}
                     </span>
                   </span>
                   <span className="block text-xs text-ashen mt-1">
-                    {DIMENSION_GUIDE[name].label}?
+                    {meta.label}
                   </span>
-                  <span className="flex gap-1 my-3" aria-hidden="true">
-                    {[1, 2, 3, 4, 5].map((n) => (
-                      <span
-                        key={n}
-                        className={`h-1.5 flex-1 rounded-full ${n <= item.score ? "bg-ink" : "bg-stone/60"}`}
-                      />
-                    ))}
-                  </span>
+                  {item.notApplicable ? (
+                    <span className="block text-[11px] font-mono text-ashen my-3">
+                      Not tested in this round
+                    </span>
+                  ) : (
+                    <span className="flex gap-1 my-3" aria-hidden="true">
+                      {[1, 2, 3, 4, 5].map((n) => (
+                        <span
+                          key={n}
+                          className={`h-1.5 flex-1 rounded-full ${n <= item.score ? "bg-ink" : "bg-stone/60"}`}
+                        />
+                      ))}
+                    </span>
+                  )}
                   <span className="block text-sm text-graphite leading-snug line-clamp-2">
                     {item.reason}
                   </span>
@@ -122,8 +199,12 @@ export function Scorecard({
             aria-live="polite"
           >
             <h2 className="text-xs font-mono uppercase">
-              {selected.replaceAll("_", " ")} · {dimension.score}/5
+              {activeKey.replaceAll("_", " ")} ·{" "}
+              {dimension.notApplicable ? "N/A" : `${dimension.score}/5`}
             </h2>
+            {selectedMeta.description && (
+              <p className="text-xs text-ashen">{selectedMeta.description}</p>
+            )}
             <p className="font-serif text-lg leading-relaxed">
               {dimension.reason}
             </p>
@@ -137,14 +218,45 @@ export function Scorecard({
               </blockquote>
             ) : (
               <p className="text-xs text-graphite">
-                No reliable direct quote for this dimension.
+                {dimension.notApplicable
+                  ? "This dimension was marked not applicable for this round and excluded from your score."
+                  : "No reliable direct quote for this dimension."}
               </p>
             )}
           </section>
-          <section
-            aria-label="Moments from your discussion"
-            className="grid gap-4"
-          >
+          {argumentPolishes.length > 0 && (
+            <section
+              aria-label="Stronger ways to say it"
+              className="rounded-3xl bg-paper border border-stone p-6 flex flex-col gap-4"
+            >
+              <div>
+                <p className="eyebrow">Concrete phrasing upgrades</p>
+                <h2 className="font-serif text-xl font-semibold mt-1">
+                  Stronger Ways to Say It
+                </h2>
+              </div>
+              <div className="flex flex-col gap-4">
+                {argumentPolishes.map((polish, idx) => (
+                  <article
+                    key={`${polish.originalClaim}-${idx}`}
+                    className="rounded-2xl border border-stone bg-canvas p-4 flex flex-col gap-2.5"
+                  >
+                    <p className="text-xs font-mono text-ashen">
+                      What you said: “{polish.originalClaim}”
+                    </p>
+                    <p className="text-xs text-graphite">{polish.whyWeak}</p>
+                    <blockquote className="bg-manilla/65 border-l-2 border-clay p-3 rounded-r-xl font-serif text-sm leading-relaxed">
+                      “{polish.elevatedArgument}”
+                    </blockquote>
+                    <p className="text-xs text-graphite">
+                      <strong>Tip:</strong> {polish.evidenceTip}
+                    </p>
+                  </article>
+                ))}
+              </div>
+            </section>
+          )}
+          <section aria-label="Moments from your round" className="grid gap-4">
             {[
               {
                 label: "Your strongest moment",
@@ -192,6 +304,48 @@ export function Scorecard({
               ))}
             </ol>
           </section>
+          {observerNotes && (
+            <section
+              aria-label="Silent reviewer notes"
+              className="rounded-3xl bg-paper border border-stone p-6 flex flex-col gap-3"
+            >
+              <p className="eyebrow">Silent Reviewer Notes</p>
+              <p className="text-sm text-graphite leading-relaxed">
+                <strong>Balance:</strong> {observerNotes.participationBalance}
+              </p>
+              <p className="text-sm text-graphite leading-relaxed">
+                <strong>Peer engagement:</strong>{" "}
+                {observerNotes.buildOnPeersSummary}
+              </p>
+              <p className="text-sm text-graphite leading-relaxed">
+                <strong>Pacing:</strong> {observerNotes.pacingNotes}
+              </p>
+              {observerNotes.keyObservations.length > 0 && (
+                <div>
+                  <p className="text-xs font-mono uppercase text-ashen mb-1.5">
+                    Key observations
+                  </p>
+                  <ul className="list-disc pl-5 text-sm text-graphite flex flex-col gap-1">
+                    {observerNotes.keyObservations.map((note) => (
+                      <li key={note}>{note}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              {observerNotes.missedOpenings.length > 0 && (
+                <div>
+                  <p className="text-xs font-mono uppercase text-ashen mb-1.5">
+                    Missed openings
+                  </p>
+                  <ul className="list-disc pl-5 text-sm text-graphite flex flex-col gap-1">
+                    {observerNotes.missedOpenings.map((note) => (
+                      <li key={note}>{note}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </section>
+          )}
           <details
             className="transcript-panel rounded-3xl bg-paper border border-stone p-6"
             open
@@ -214,13 +368,9 @@ export function Scorecard({
                     <span>
                       {turn.speaker === "user"
                         ? "You"
-                        : turn.actor === "moderator"
-                          ? "AI moderator"
-                          : turn.actor === "peer_a"
-                            ? "AI peer A"
-                            : turn.actor === "peer_b"
-                              ? "AI peer B"
-                              : "AI coach"}
+                        : turn.actor
+                          ? actorLabels[turn.actor]
+                          : "AI coach"}
                     </span>
                     <span>Turn {index + 1}</span>
                   </div>
